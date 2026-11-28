@@ -1,0 +1,17 @@
+{
+  "domain": "versatile_battery_control",
+  "name": "Versatile Battery Control",
+  "codeowners": [
+    "@onrust"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
+  "documentation": "https://github.com/onrust/versatile_battery_control",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/onrust/versatile_battery_control/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
