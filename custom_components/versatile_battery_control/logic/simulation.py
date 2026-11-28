@@ -60,7 +60,8 @@ def _local(ms):
 
 
 def simulate(inp: SimInputs) -> dict:
-    ONEWAY = math.sqrt(min(1.0, max(0.5, inp.rte or RTE)))
+    RTE_NU = min(1.0, max(0.5, inp.rte or RTE))
+    ONEWAY = math.sqrt(RTE_NU)
     CAP = min(100.0, max(1.0, num(inp.cap_kwh, 15) or 15))
     MAXP = min(50000.0, max(500.0, num(inp.max_power_w, 9000) or 9000))
     WEAR = max(0.0, num(inp.wear_per_kwh, 0) or 0)
@@ -120,6 +121,15 @@ def simulate(inp: SimInputs) -> dict:
             needed -= c
             last = p
         return last
+
+    def geplande_laadprijs(head, t):
+        bl = sorted((b for b in na_moment(t) if b.plan and b.plan["action"] == "laden"), key=lambda b: b.price)
+        needed = head / ONEWAY if head > 0 else 0
+        for b in bl:
+            needed -= (MAXP / 1000) * b.dur_h
+            if needed <= 0:
+                return b.price
+        return None
 
     def volgende_actie_ms(vanaf, actie):
         for b in vanaf:
@@ -267,10 +277,11 @@ def simulate(inp: SimInputs) -> dict:
             def pak_zon_overschot():
                 if not is_hybride or productie_w <= 1 or head <= 0.01:
                     return False
-                drempel = duurste_laadprijs(head, b.start_ms)
-                if drempel is None:
-                    return False
-                if drempel + max(0.0, inp.store_bonus or 0.0) <= export_price:
+                extra = max(0, min(MAXP / 1000, productie_w / 1000, laad_max_kw)) * dH * ONEWAY
+                refill = geplande_laadprijs(extra, b.start_ms)
+                later = marg_latere_waarde(vrije_voorraad(usable, b.key) + extra, b.key)
+                opties = [v for v in (refill, later * RTE_NU - WEAR if later is not None else None) if v is not None]
+                if not opties or max(opties) + max(0.0, inp.store_bonus or 0.0) <= export_price:
                     return False
                 p["w"] = max(0, min(MAXP / 1000, productie_w / 1000, laad_max_kw)) * 1000
                 return p["w"] > 1

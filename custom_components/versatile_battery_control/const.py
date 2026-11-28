@@ -1,7 +1,7 @@
 """Constants for Versatile Battery Control."""
 from __future__ import annotations
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 
 DOMAIN = "versatile_battery_control"
 PLATFORMS = ["sensor", "number", "select", "date", "time"]

@@ -519,6 +519,7 @@ class VersatileBatteryCoordinator:
             "limited": lr["limited"], "limit_reason": lr["reason"], "limit_a": lr["limit_a"], "base_a": lr["base_a"],
             "window_w": [lr["lo_w"], lr["hi_w"]], "writes_per_hour": cmd["writes_per_hour"],
             "floor_pct": self._floor_pct(), "operating_mode": self.settings["operating_mode"],
+            "store_diag": out.get("store_diag"),
             "controller": self.controller.status, "writes_total": self.controller.writes,
             "battery": {k: b.get(k) for k in ("soc_pct", "power_w", "cutoff_pct", "phase_a", "phase_age_s",
                                               "dispatch_on", "dispatch_mode", "dispatch_kw")},

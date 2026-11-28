@@ -91,7 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
 
 class VersatileBatterySensor(VersatileBatteryEntity, SensorEntity):
-    _unrecorded_attributes = frozenset({"reeks", "soc_reeks", "ontlaad_split", "laad_split", "wh_period", "wh_period_raw", "profiel", "komende_uren", "reeks_dag", "kolommen", "totalen", "datum", "tijd", "gevonden", "kwartier_start", "prijs", "plan_actie", "soort", "soc", "soc_plan", "reden", "huis_kwh", "auto_kwh", "huis_excl_auto_kwh", "zon_kwh", "geladen_kwh", "ontladen_kwh", "afname_kwh", "terug_kwh", "opbrengst", "vermogen_w", "stop_soc", "desired_w", "limited_w", "limit_reason", "limit_a", "base_a", "window_w", "writes_per_hour", "floor_pct", "operating_mode", "battery", "controller", "writes_total"})
+    _unrecorded_attributes = frozenset({"reeks", "soc_reeks", "ontlaad_split", "laad_split", "wh_period", "wh_period_raw", "profiel", "komende_uren", "reeks_dag", "kolommen", "totalen", "datum", "tijd", "gevonden", "kwartier_start", "prijs", "plan_actie", "soort", "soc", "soc_plan", "reden", "huis_kwh", "auto_kwh", "huis_excl_auto_kwh", "zon_kwh", "geladen_kwh", "ontladen_kwh", "afname_kwh", "terug_kwh", "opbrengst", "vermogen_w", "stop_soc", "desired_w", "limited_w", "limit_reason", "limit_a", "base_a", "window_w", "writes_per_hour", "floor_pct", "operating_mode", "battery", "controller", "writes_total", "store_diag"})
 
     def __init__(self, coordinator: VersatileBatteryCoordinator, d: VBSensorDef) -> None:
         super().__init__(coordinator, d.key)

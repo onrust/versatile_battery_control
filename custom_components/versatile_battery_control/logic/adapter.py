@@ -30,6 +30,7 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("follow_house", "discharge_cover_house"),
     ("follow_house", "discharge_cover_ev"),
     ("follow_surplus", "store_surplus_unknown"),
+    ("follow_surplus", "store_surplus_later"),
     ("follow_surplus", "store_surplus"),
     ("follow_surplus", "charge_with_reason"),
 )

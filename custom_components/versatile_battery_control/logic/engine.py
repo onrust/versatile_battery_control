@@ -92,7 +92,10 @@ class State:
 
 
 def engine_tick(inp: Inputs, st: State) -> dict:
-    ONEWAY = math.sqrt(min(1.0, max(0.5, num(inp.rte, RTE))))
+    RTE_NU = min(1.0, max(0.5, num(inp.rte, RTE)))
+    BLOCK_H = 0.25
+    self_diag: dict = {}
+    ONEWAY = math.sqrt(RTE_NU)
     CAP = min(100.0, max(1.0, num(inp.cap_kwh, 15)))
     MAXP = min(50.0, max(0.5, num(inp.max_kw, 9))) * 1000
     WEAR_CYCLUS = max(0.0, num(inp.depreciation_per_cycle, 0))
@@ -200,6 +203,18 @@ def engine_tick(inp: Inputs, st: State) -> dict:
             needed -= (MAXP / 1000) * b.dur_h
             last = b.price
         return last
+
+    def geplande_laadprijs(headroom):
+        """Prijs van het duurste geplande laadkwartier dat nodig is om ``headroom`` (kWh opgeslagen) te vullen,
+        of None als het plan daar niet genoeg laadkwartieren voor heeft."""
+        bl = sorted((b for b in priced if b.key > now and (inp.schedule.get(b.key) or {}).get("action") == "laden"),
+                    key=lambda b: b.price)
+        needed = headroom / ONEWAY if headroom > 0 else 0
+        for b in bl:
+            needed -= (MAXP / 1000) * b.dur_h
+            if needed <= 0:
+                return b.price
+        return None
 
     def blokken_vanaf(huidig_key):
         out = []
@@ -474,16 +489,26 @@ def engine_tick(inp: Inputs, st: State) -> dict:
             headroom = CAP - soc
             if headroom <= 0.01:
                 return None
-            drempel = duurste_benodigde_laadprijs(headroom)
-            if drempel is None:
-                return None
-            # Alternatief voor opslaan nu is dezelfde ruimte later uit het net vullen: dezelfde laadverliezen en
-            # slijtage, dus vergelijk terugleverprijs nu met inkoopprijs straks (zonder rendementscorrectie).
-            bonus = max(0.0, num(inp.store_bonus, 0))
-            if drempel + bonus <= export_price:
-                return None
+            # Waarde van opslaan = de hoogste van:
+            # 1. bijladen dat het plan echt van plan is: dezelfde ruimte later uit het net vullen kost die prijs
+            #    (zelfde laadverliezen en slijtage, dus zonder rendementscorrectie);
+            # 2. wat een extra kWh later oplevert bij het eerstvolgende gebruik dat het plan nog niet dekt
+            #    (verkoop of eigen verbruik), na rendement en slijtage.
             kw = min(MAXP / 1000, p1_productie / 1000, headroom / (ONEWAY * DT_H))
-            return max(0, kw) * 1000, drempel, drempel <= export_price
+            extra = max(0.0, kw) * BLOCK_H * ONEWAY      # wat dit kwartier zou worden opgeslagen (marginaal)
+            refill = geplande_laadprijs(extra)
+            later = marginale_latere_waarde(vrije_voorraad(hour_key) + extra, hour_key)
+            later_v = later * RTE_NU - WEAR_PER_KWH if later is not None else None
+            opties = [(v, k) for v, k in ((refill, "refill"), (later_v, "later")) if v is not None]
+            if not opties:
+                return None
+            waarde, soort = max(opties)
+            bonus = max(0.0, num(inp.store_bonus, 0))
+            self_diag.update(export=round(export_price, 4), refill=refill, later=None if later_v is None else round(later_v, 4),
+                             bonus=bonus, extra_kwh=round(extra, 3))
+            if waarde + bonus <= export_price:
+                return None
+            return max(0, kw) * 1000, waarde, ("unknown" if waarde <= export_price else soort)
 
         def pak_zon_overschot(context):
             opslag = zon_overschot_opslag()
@@ -492,7 +517,7 @@ def engine_tick(inp: Inputs, st: State) -> dict:
             cc["v"] = export_price
             res["p"] = opslag[0]
             if res["p"] > 1:
-                key = "store_surplus_unknown" if opslag[2] else "store_surplus"
+                key = {"unknown": "store_surplus_unknown", "later": "store_surplus_later"}.get(opslag[2], "store_surplus")
                 res["r"] = msg(lang, key, w=jsround(res["p"]), threshold=fx(opslag[1], 3), price=fx(export_price, 3), context=context)
                 return True
             return False
@@ -625,4 +650,5 @@ def engine_tick(inp: Inputs, st: State) -> dict:
         "settle_price": r3(verreken),
         "schema_code": schema_code,
         "base_load_w": nieuw_basis,
+        "store_diag": self_diag,
     }
