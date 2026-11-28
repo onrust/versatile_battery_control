@@ -1,7 +1,7 @@
 """Constants for Versatile Battery Control."""
 from __future__ import annotations
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 
 DOMAIN = "versatile_battery_control"
 PLATFORMS = ["sensor", "number", "select", "date", "time"]
@@ -43,6 +43,7 @@ CONF_DISPATCH_SOC = "dispatch_stop_soc"          # number, stop-SoC in %
 CONF_DISPATCH_START_SENSOR = "dispatch_start_sensor"    # sensor, register: 1 = dispatch actief
 CONF_DISPATCH_ACTIVE_SENSOR = "dispatch_active_sensor"  # sensor, register: actief vermogen (W, < 0 = laden)
 CONF_DISPATCH_MODE_SENSOR = "dispatch_mode_sensor"      # sensor, register: modusnummer
+CONF_DISPATCH_RESET = "dispatch_reset"           # button: stopt elke lopende dispatch, ook als de schakelaar uit staat
 CONTROL_KEYS = ("dispatch_switch", "dispatch_mode", "dispatch_power", "dispatch_duration", "dispatch_stop_soc")
 SOC_CONTROL_OPTION = "State of Charge Control (2)"
 DISPATCH_DURATION_MIN = 5
@@ -65,6 +66,7 @@ ALPHAESS_SUGGEST = {
     CONF_DISPATCH_START_SENSOR: ("sensor", "_dispatch_start"),
     CONF_DISPATCH_ACTIVE_SENSOR: ("sensor", "_dispatch_active_power"),
     CONF_DISPATCH_MODE_SENSOR: ("sensor", "_dispatch_mode"),
+    CONF_DISPATCH_RESET: ("button", "_dispatch_reset"),
 }
 
 OPERATING_MODES = ["off", "advice", "control"]

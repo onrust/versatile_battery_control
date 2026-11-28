@@ -651,4 +651,6 @@ def engine_tick(inp: Inputs, st: State) -> dict:
         "schema_code": schema_code,
         "base_load_w": nieuw_basis,
         "store_diag": self_diag,
+        # auto laadt en de batterij mag hem volgens het EV-beleid niet voeden: dan niet de eigen regeling van de batterij
+        "ev_blocked": bool(wallconnector > 1 and not ev_toegestaan),
     }

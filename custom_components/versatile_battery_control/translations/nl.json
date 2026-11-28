@@ -50,7 +50,8 @@
           "dispatch_stop_soc": "Dispatch stop-SoC (optioneel, nodig voor sturen)",
           "dispatch_start_sensor": "Dispatch actief (registersensor, voor de bewaking)",
           "dispatch_active_sensor": "Dispatch actief vermogen (registersensor, voor de bewaking)",
-          "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)"
+          "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)",
+          "dispatch_reset": "Dispatch Reset-knop (aanbevolen, voor een noodstop)"
         }
       }
     },
@@ -93,7 +94,8 @@
           "dispatch_stop_soc": "Dispatch stop-SoC (optioneel, nodig voor sturen)",
           "dispatch_start_sensor": "Dispatch actief (registersensor, voor de bewaking)",
           "dispatch_active_sensor": "Dispatch actief vermogen (registersensor, voor de bewaking)",
-          "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)"
+          "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)",
+          "dispatch_reset": "Dispatch Reset-knop (aanbevolen, voor een noodstop)"
         }
       }
     }

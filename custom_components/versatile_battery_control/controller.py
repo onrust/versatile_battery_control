@@ -21,7 +21,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     CONF_DISPATCH_ACTIVE_SENSOR, CONF_DISPATCH_DURATION, CONF_DISPATCH_MODE, CONF_DISPATCH_MODE_SENSOR,
-    CONF_DISPATCH_POWER, CONF_DISPATCH_SOC, CONF_DISPATCH_START_SENSOR, CONF_DISPATCH_SWITCH, CONTROL_GRACE_SECONDS,
+    CONF_DISPATCH_POWER, CONF_DISPATCH_RESET, CONF_DISPATCH_SOC, CONF_DISPATCH_START_SENSOR, CONF_DISPATCH_SWITCH, CONTROL_GRACE_SECONDS,
     CONTROL_KEYS, DISPATCH_DURATION_MIN, DISPATCH_REFRESH_SECONDS, MIN_WRITE_INTERVAL_SECONDS, SOC_CONTROL_OPTION,
 )
 from .logic import adapter as ad
@@ -133,13 +133,20 @@ class DispatchController:
         self.expected = ad.SOC_CONTROL
         self.status = f"SoC-control {kw:+.1f} kW, stop {soc}%"
 
-    async def release(self) -> None:
-        """Dispatch uitzetten (bij Uit/Advies, afsluiten of een probleem)."""
+    async def release(self, emergency: bool = False) -> None:
+        """Dispatch uitzetten (bij Uit/Advies, afsluiten of een probleem).
+
+        Sinds de AlphaESS Modbus-update na v1.16.0 doet 'schakelaar uit' niets als de schakelaar al uit staat. Loopt er toch een
+        dispatch (registers zeggen actief, bijv. gestart door de app), of is het een noodstop, dan gebruikt VBC de
+        knop Dispatch Reset, die elke lopende dispatch stopt."""
         async with self.lock:
             sw = self._st(CONF_DISPATCH_SWITCH)
+            start = _f(self._st(CONF_DISPATCH_START_SENSOR))
             try:
                 if sw is not None and sw.state == "on":
                     await self._call("switch", "turn_off", CONF_DISPATCH_SWITCH)
+                if self.cfg.get(CONF_DISPATCH_RESET) and (emergency or (start == 1 and (sw is None or sw.state != "on"))):
+                    await self._call("button", "press", CONF_DISPATCH_RESET)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Dispatch uitzetten mislukt: %s", err)
             self.expected, self.sent_kw, self.sent_soc, self.mismatch, self.external = None, None, None, 0, None

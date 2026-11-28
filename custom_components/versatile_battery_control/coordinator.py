@@ -485,7 +485,7 @@ class VersatileBatteryCoordinator:
                        self.limiter_state, enabled=has_phase)
         category = ad.classify(out.get("reason") or "")
         cmd = ad.decide(category, lr["power_w"], lr["limited"], self.settings["operating_mode"], b.get("soc_pct"),
-                        self._floor_pct(), now_ms, self.adapter_state)
+                        self._floor_pct(), now_ms, self.adapter_state, ev_blocked=bool(out.get("ev_blocked")))
         mode_now = self.settings["operating_mode"]
         if mode_now == "control":
             problem = self.controller.check(now_ms)
@@ -493,7 +493,7 @@ class VersatileBatteryCoordinator:
                 _LOGGER.warning("VBC stopt met sturen: %s", problem)
                 self.settings["operating_mode"] = "advice"
                 self._request_save(2, urgent=True)
-                self.hass.async_create_task(self.controller.release())
+                self.hass.async_create_task(self.controller.release(emergency=True))
                 self._notify_user(f"VBC is gestopt met sturen en staat nu op Advies. Reden: {problem}. "
                                   "De batterij werkt weer op zijn eigen regeling.")
             else:
@@ -519,7 +519,7 @@ class VersatileBatteryCoordinator:
             "limited": lr["limited"], "limit_reason": lr["reason"], "limit_a": lr["limit_a"], "base_a": lr["base_a"],
             "window_w": [lr["lo_w"], lr["hi_w"]], "writes_per_hour": cmd["writes_per_hour"],
             "floor_pct": self._floor_pct(), "operating_mode": self.settings["operating_mode"],
-            "store_diag": out.get("store_diag"),
+            "store_diag": out.get("store_diag"), "ev_blocked": bool(out.get("ev_blocked")),
             "controller": self.controller.status, "writes_total": self.controller.writes,
             "battery": {k: b.get(k) for k in ("soc_pct", "power_w", "cutoff_pct", "phase_a", "phase_age_s",
                                               "dispatch_on", "dispatch_mode", "dispatch_kw")},

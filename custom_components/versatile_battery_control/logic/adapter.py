@@ -66,13 +66,16 @@ class AdapterState:
 
 
 def decide(category: str, power_w: float, limited: bool, operating_mode: str, soc_pct: Optional[float],
-           floor_pct: float, now_ms: int, st: AdapterState, hold_s: float = 30.0, min_delta_kw: float = 0.1) -> dict:
+           floor_pct: float, now_ms: int, st: AdapterState, hold_s: float = 30.0, min_delta_kw: float = 0.1,
+           ev_blocked: bool = False) -> dict:
     """Kies modus en vermogen. ``power_w`` in engine-conventie (> 0 = laden)."""
     if operating_mode == "off":
         st.mode, st.pending = NONE, None
         return {"mode": NONE, "dispatch_kw": None, "stop_soc": None, "write": False, "writes_per_hour": 0}
 
-    wanted = NATIVE if (category in ("follow_house", "follow_surplus") and not limited) else SOC_CONTROL
+    # De eigen regeling van de batterij volgt de hele P1-meter, inclusief de auto. Mag de batterij de auto niet voeden,
+    # dan stuurt VBC zelf met een vast vermogen (het huisverbruik zonder auto).
+    wanted = NATIVE if (category in ("follow_house", "follow_surplus") and not limited and not ev_blocked) else SOC_CONTROL
     # niet heen en weer springen: een wissel naar NATIVE pas na hold_s; naar SOC_CONTROL direct
     # (een vast vermogen of een begrenzing moet meteen gelden)
     mode = st.mode or wanted

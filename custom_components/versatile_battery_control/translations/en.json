@@ -50,7 +50,8 @@
           "dispatch_stop_soc": "Dispatch stop SoC (optional, required for control)",
           "dispatch_start_sensor": "Dispatch active (register sensor, for monitoring)",
           "dispatch_active_sensor": "Dispatch active power (register sensor, for monitoring)",
-          "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)"
+          "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)",
+          "dispatch_reset": "Dispatch Reset button (recommended, for an emergency stop)"
         }
       }
     },
@@ -93,7 +94,8 @@
           "dispatch_stop_soc": "Dispatch stop SoC (optional, required for control)",
           "dispatch_start_sensor": "Dispatch active (register sensor, for monitoring)",
           "dispatch_active_sensor": "Dispatch active power (register sensor, for monitoring)",
-          "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)"
+          "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)",
+          "dispatch_reset": "Dispatch Reset button (recommended, for an emergency stop)"
         }
       }
     }

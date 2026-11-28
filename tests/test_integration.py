@@ -320,3 +320,50 @@ async def test_control_requires_entities(hass: HomeAssistant) -> None:
     coord.async_set_setting("operating_mode", "control")
     assert coord.settings["operating_mode"] == "advice"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_ev_blocked_and_reset(hass: HomeAssistant) -> None:
+    """Auto laadt en mag niet uit de batterij: geen eigen regeling maar modus 2 met huisverbruik zonder auto.
+    Noodstop gebruikt Dispatch Reset."""
+    _set_states(hass)
+    ent = {**CTRL_ENT, "dispatch_reset": "button.alphaess_vitapower_dispatch_reset"}
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **ent, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    log = _fake_alphaess(hass)
+    hass.states.async_set("button.alphaess_vitapower_dispatch_reset", "unknown")
+    hass.services.async_register("button", "press", lambda call: log.append(("button", "press", None)))
+    hass.services.async_register("persistent_notification", "create", lambda call: log.append(("notify", call.data["message"], None)))
+
+    # huis 1200 W + auto 2 kW (afname 3200 W), Nul op de meter, EV-beleid 'nooit'
+    hass.states.async_set("sensor.net_afname", "3200", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.laadpaal_vermogen", "2.0", {"unit_of_measurement": "kW"})
+    coord.async_set_setting("strategy", "zero_meter")
+    coord.async_set_setting("ev_policy", "never")
+    coord.async_set_setting("operating_mode", "control")
+    await _tick(hass, 3)
+    c = coord.control
+    assert c["ev_blocked"] and c["mode"] == "soc_control", c
+    assert abs(c["dispatch_kw"] - 1.2) < 0.05, c                  # alleen het huis, niet de auto
+    assert hass.states.get(CTRL_ENT["dispatch_switch"]).state == "on"
+
+    # zonder auto: na de wachttijd terug naar de eigen regeling
+    hass.states.async_set("sensor.laadpaal_vermogen", "0", {"unit_of_measurement": "kW"})
+    hass.states.async_set("sensor.net_afname", "1200", {"unit_of_measurement": "W"})
+    await _tick(hass, 6)
+    assert coord.control["mode"] == "soc_control"               # nog binnen de wachttijd van 30 s
+    coord.adapter_state.pending_since_ms -= 40_000             # de coördinator rekent met de echte klok
+    await _tick(hass, 40)
+    assert coord.control["mode"] == "native", coord.control
+    assert hass.states.get(CTRL_ENT["dispatch_switch"]).state == "off"
+
+    # noodstop: gevaarlijke modus actief terwijl de schakelaar uit staat -> Dispatch Reset
+    coord.async_set_setting("ev_policy", "never")
+    hass.states.async_set(CTRL_ENT["dispatch_start_sensor"], "1")
+    hass.states.async_set(CTRL_ENT["dispatch_mode_sensor"], "19")
+    await _tick(hass, 45)
+    assert coord.settings["operating_mode"] == "advice"
+    assert ("button", "press", None) in log, log
+    assert await hass.config_entries.async_unload(entry.entry_id)
