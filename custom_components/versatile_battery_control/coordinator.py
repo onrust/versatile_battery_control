@@ -27,6 +27,7 @@ from .logic import consumption_profile as cp
 from .logic import forecast as fc
 from .logic import zon_log
 from .logic import archive as arch
+from .controller import DispatchController
 from .logic import adapter as ad
 from .logic import limiter as lim
 from .logic.engine import Block, Inputs, State as EngineState, engine_tick
@@ -100,6 +101,8 @@ class VersatileBatteryCoordinator:
         self.control: dict[str, Any] = {}
         self.limiter_state = lim.LimiterState()
         self.adapter_state = ad.AdapterState()
+        self.controller = DispatchController(hass, self.cfg)
+        self.real = {"today": 0.0, "total": 0.0, "day": None}   # gemeten opbrengst van de echte batterij
 
         # rekenstaat
         self.engine_state = EngineState()
@@ -149,6 +152,10 @@ class VersatileBatteryCoordinator:
             self.settings["operating_mode"] = DEFAULT_OPERATING_MODE
         self.restored = {"soc": data.get("soc"), "total": data.get("total"), "today": data.get("today"), "avgcost": data.get("avgcost")}
         self.day = data.get("day")
+        if isinstance(data.get("real"), dict):
+            self.real.update({k: data["real"].get(k, self.real[k]) for k in self.real})
+        if self.settings["operating_mode"] == "control" and self.controller.missing():
+            self.settings["operating_mode"] = "advice"
         self.view_date = data.get("view_date")
         self.view_time = data.get("view_time")
         self._imported = data.get("imported") == 3
@@ -184,6 +191,8 @@ class VersatileBatteryCoordinator:
             await self.async_import_history(10)
 
     async def async_shutdown(self) -> None:
+        if self.settings["operating_mode"] == "control":
+            await self.controller.release()
         for u in self._unsubs:
             u()
         self._unsubs.clear()
@@ -216,6 +225,13 @@ class VersatileBatteryCoordinator:
     def async_set_setting(self, key: str, value: Any) -> None:
         if self.settings.get(key) == value:
             return
+        if key == "operating_mode" and value == "control" and self.controller.missing():
+            self._notify_user("Sturen kan niet: vul eerst in de opties van VBC de Dispatch-entiteiten in "
+                              f"({', '.join(self.controller.missing())}).")
+            self._notify()
+            return
+        if key == "operating_mode" and value != "control" and self.settings.get(key) == "control":
+            self.hass.async_create_task(self.controller.release())
         self.settings[key] = value
         self._request_save(5, urgent=True)
         self._notify()
@@ -272,6 +288,7 @@ class VersatileBatteryCoordinator:
             "view_time": self.view_time,
             "imported": 3 if self._imported else 0,
             "acc": self.acc.to_dict() if self.acc else None,
+            "real": self.real,
         }
 
     # ------------------------------------------------------------------ invoer lezen
@@ -404,6 +421,7 @@ class VersatileBatteryCoordinator:
                 rte=self.settings["rte"] / 100,
             )
             self.outputs = await self.hass.async_add_executor_job(engine_tick, inp, st)
+            self._real_revenue_tick(now_ms, meas_net, net)
             self._control_tick(now_ms, meas_net)
             await self._archive_tick(now_ms, inp)
             self._notify()
@@ -412,6 +430,30 @@ class VersatileBatteryCoordinator:
             _LOGGER.exception("Fout in engine-tick")
         finally:
             self._tick_running = False
+
+    @callback
+    def _notify_user(self, text: str) -> None:
+        self.hass.async_create_task(self.hass.services.async_call(
+            "persistent_notification", "create",
+            {"title": "Versatile Battery Control", "message": text, "notification_id": f"{DOMAIN}_{self.entry.entry_id}"}))
+
+    def _real_revenue_tick(self, now_ms: int, meas_net: float, net_without: float) -> None:
+        """Gemeten opbrengst van de echte batterij: kosten zonder batterij min kosten met batterij.
+        Eigen verbruik wordt zo vanzelf tegen de importprijs van dat moment gewaardeerd."""
+        last = getattr(self, "_real_last_ms", None)
+        self._real_last_ms = now_ms
+        if last is None or not self.batt.get("power_ok"):
+            return
+        dt_h = min(max(0.0, (now_ms - last) / 3_600_000), 10 / 3600)   # gaten > 10 s niet meetellen
+        price = self._current_price()
+        exp_price = price - self.settings["feed_in_discount"]
+        cost = lambda n: (price * max(0.0, n) - exp_price * max(0.0, -n)) / 1000 * dt_h
+        delta = cost(net_without) - cost(meas_net)
+        day = arch.day_of(now_ms)
+        if self.real.get("day") != day:
+            self.real["day"], self.real["today"] = day, 0.0
+        self.real["today"] += delta
+        self.real["total"] += delta
 
     def _control_tick(self, now_ms: int, meas_net: float) -> None:
         """Begrenzer en adapter na de engine. In v0.1 wordt er alleen geadviseerd, nooit geschreven."""
@@ -426,6 +468,18 @@ class VersatileBatteryCoordinator:
         category = ad.classify(out.get("reason") or "")
         cmd = ad.decide(category, lr["power_w"], lr["limited"], self.settings["operating_mode"], b.get("soc_pct"),
                         self._floor_pct(), now_ms, self.adapter_state)
+        mode_now = self.settings["operating_mode"]
+        if mode_now == "control":
+            problem = self.controller.check(now_ms)
+            if problem:
+                _LOGGER.warning("VBC stopt met sturen: %s", problem)
+                self.settings["operating_mode"] = "advice"
+                self._request_save(2, urgent=True)
+                self.hass.async_create_task(self.controller.release())
+                self._notify_user(f"VBC is gestopt met sturen en staat nu op Advies. Reden: {problem}. "
+                                  "De batterij werkt weer op zijn eigen regeling.")
+            else:
+                self.hass.async_create_task(self.controller.apply(cmd, now_ms))
         nl = str(self.hass.config.language).lower().startswith("nl")
         if cmd["mode"] == ad.NONE:
             text = "Uit" if nl else "Off"
@@ -447,6 +501,7 @@ class VersatileBatteryCoordinator:
             "limited": lr["limited"], "limit_reason": lr["reason"], "limit_a": lr["limit_a"], "base_a": lr["base_a"],
             "window_w": [lr["lo_w"], lr["hi_w"]], "writes_per_hour": cmd["writes_per_hour"],
             "floor_pct": self._floor_pct(), "operating_mode": self.settings["operating_mode"],
+            "controller": self.controller.status, "writes_total": self.controller.writes,
             "battery": {k: b.get(k) for k in ("soc_pct", "power_w", "cutoff_pct", "phase_a", "phase_age_s",
                                               "dispatch_on", "dispatch_mode", "dispatch_kw")},
         }

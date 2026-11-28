@@ -33,7 +33,7 @@
       },
       "battery_entities": {
         "title": "Versatile Battery Control: batterij-entiteiten",
-        "description": "Kies de entiteiten van je echte batterij. Voor een AlphaESS met de Modbus-integratie zijn ze al voorgesteld. In deze versie leest VBC alleen; er wordt niets naar de batterij geschreven.",
+        "description": "Kies de entiteiten van je echte batterij. Voor een AlphaESS met de Modbus-integratie zijn ze al voorgesteld. Om te kunnen sturen zijn de vijf Dispatch-entiteiten nodig; de drie registersensoren gebruikt VBC om te controleren of de batterij doet wat VBC heeft ingesteld.",
         "data": {
           "battery_soc": "Batterij: laadtoestand (%)",
           "battery_power": "Batterij: AC-vermogen omvormer (W, positief = ontladen)",
@@ -43,9 +43,14 @@
           "battery_discharge_energy": "Batterij: ontladen energie (kWh-teller) (optioneel)",
           "phase_current": "Stroom op de fase van de batterij (A) (optioneel, voor de fasebegrenzer)",
           "phase_voltage": "Spanning op die fase (V) (optioneel)",
-          "dispatch_switch": "Dispatch-schakelaar (optioneel)",
-          "dispatch_mode": "Dispatch-modus (optioneel)",
-          "dispatch_power": "Dispatch-vermogen (optioneel)"
+          "dispatch_switch": "Dispatch-schakelaar (nodig voor sturen)",
+          "dispatch_mode": "Dispatch-modus (nodig voor sturen)",
+          "dispatch_power": "Dispatch-vermogen (nodig voor sturen)",
+          "dispatch_duration": "Dispatch-looptijd (optioneel, nodig voor sturen)",
+          "dispatch_stop_soc": "Dispatch stop-SoC (optioneel, nodig voor sturen)",
+          "dispatch_start_sensor": "Dispatch actief (registersensor, voor de bewaking)",
+          "dispatch_active_sensor": "Dispatch actief vermogen (registersensor, voor de bewaking)",
+          "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)"
         }
       }
     },
@@ -81,9 +86,14 @@
           "battery_discharge_energy": "Batterij: ontladen energie (kWh-teller) (optioneel)",
           "phase_current": "Stroom op de fase van de batterij (A) (optioneel, voor de fasebegrenzer)",
           "phase_voltage": "Spanning op die fase (V) (optioneel)",
-          "dispatch_switch": "Dispatch-schakelaar (optioneel)",
-          "dispatch_mode": "Dispatch-modus (optioneel)",
-          "dispatch_power": "Dispatch-vermogen (optioneel)"
+          "dispatch_switch": "Dispatch-schakelaar (nodig voor sturen)",
+          "dispatch_mode": "Dispatch-modus (nodig voor sturen)",
+          "dispatch_power": "Dispatch-vermogen (nodig voor sturen)",
+          "dispatch_duration": "Dispatch-looptijd (optioneel, nodig voor sturen)",
+          "dispatch_stop_soc": "Dispatch stop-SoC (optioneel, nodig voor sturen)",
+          "dispatch_start_sensor": "Dispatch actief (registersensor, voor de bewaking)",
+          "dispatch_active_sensor": "Dispatch actief vermogen (registersensor, voor de bewaking)",
+          "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)"
         }
       }
     }
@@ -154,13 +164,19 @@
         "name": "Gekozen kwartier"
       },
       "advice": {
-        "name": "Advies batterijopdracht"
+        "name": "Opdracht batterij"
       },
       "phase_limit": {
         "name": "Fasebegrenzing"
       },
       "effective_min_soc": {
         "name": "Effectieve minimum-SoC"
+      },
+      "real_revenue_today": {
+        "name": "Opbrengst echte batterij vandaag"
+      },
+      "real_revenue_total": {
+        "name": "Opbrengst echte batterij totaal"
       }
     },
     "number": {
@@ -231,7 +247,8 @@
         "name": "Bedrijfsmodus",
         "state": {
           "off": "Uit",
-          "advice": "Advies (alleen meekijken)"
+          "advice": "Advies (alleen meekijken)",
+          "control": "Sturen"
         }
       }
     },

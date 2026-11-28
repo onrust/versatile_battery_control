@@ -195,3 +195,128 @@ async def test_real_battery_advice(hass: HomeAssistant) -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
     assert coord.control["mode"] == "none"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+CTRL_ENT = {
+    "dispatch_switch": "switch.alphaess_vitapower_dispatch",
+    "dispatch_mode": "select.alphaess_vitapower_dispatch_mode",
+    "dispatch_power": "number.alphaess_vitapower_dispatch_power",
+    "dispatch_duration": "number.alphaess_vitapower_dispatch_duration",
+    "dispatch_stop_soc": "number.alphaess_vitapower_dispatch_stop_at_soc",
+    "dispatch_start_sensor": "sensor.alphaess_vitapower_dispatch_start",
+    "dispatch_active_sensor": "sensor.alphaess_vitapower_dispatch_active_power",
+    "dispatch_mode_sensor": "sensor.alphaess_vitapower_dispatch_mode",
+}
+
+
+def _fake_alphaess(hass: HomeAssistant) -> list:
+    """Nagebootste AlphaESS-entiteiten: services passen de toestand aan en houden een logboek bij."""
+    log: list = []
+    hass.states.async_set(CTRL_ENT["dispatch_switch"], "off")
+    hass.states.async_set(CTRL_ENT["dispatch_mode"], "Normal Mode (5)", {"options": ["State of Charge Control (2)", "Normal Mode (5)", "No Battery Charge (19)"]})
+    hass.states.async_set(CTRL_ENT["dispatch_power"], "0.0")
+    hass.states.async_set(CTRL_ENT["dispatch_duration"], "0.0")
+    hass.states.async_set(CTRL_ENT["dispatch_stop_soc"], "35.0")
+    hass.states.async_set(CTRL_ENT["dispatch_start_sensor"], "0")
+    hass.states.async_set(CTRL_ENT["dispatch_active_sensor"], "0")
+    hass.states.async_set(CTRL_ENT["dispatch_mode_sensor"], "0")
+
+    def _regs():
+        on = hass.states.get(CTRL_ENT["dispatch_switch"]).state == "on"
+        hass.states.async_set(CTRL_ENT["dispatch_start_sensor"], "1" if on else "0")
+        kw = float(hass.states.get(CTRL_ENT["dispatch_power"]).state)
+        hass.states.async_set(CTRL_ENT["dispatch_active_sensor"], str(int(kw * 1000)) if on else "0")
+        hass.states.async_set(CTRL_ENT["dispatch_mode_sensor"], "2" if on else "0")
+
+    async def sw(call):
+        log.append(("switch", call.service, None))
+        hass.states.async_set(CTRL_ENT["dispatch_switch"], "on" if call.service == "turn_on" else "off")
+        _regs()
+
+    async def num(call):
+        log.append(("number", call.data["entity_id"], call.data["value"]))
+        hass.states.async_set(call.data["entity_id"], str(float(call.data["value"])))
+        _regs()
+
+    async def sel(call):
+        log.append(("select", call.data["entity_id"], call.data["option"]))
+        hass.states.async_set(call.data["entity_id"], call.data["option"], hass.states.get(call.data["entity_id"]).attributes)
+
+    for s in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", s, sw)
+    hass.services.async_register("number", "set_value", num)
+    hass.services.async_register("select", "select_option", sel)
+    return log
+
+
+async def _tick(hass, seconds):
+    async_fire_time_changed(hass, datetime.now(timezone.utc) + timedelta(seconds=seconds))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_control(hass: HomeAssistant) -> None:
+    """Sturen: modus 2 met vermogen, watchdog-looptijd, Dispatch uit bij eigen regeling, en stoppen bij ingrijpen."""
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **CTRL_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    # na de setup registreren, zodat de nagebootste services die van de echte platforms vervangen
+    log = _fake_alphaess(hass)
+    hass.services.async_register("persistent_notification", "create", lambda call: log.append(("notify", call.data["message"], None)))
+
+    # handmatig laden -> modus 2, vermogen -2.5 kW (max 2.5 in deze test), stop 100%, looptijd 5, schakelaar aan
+    coord.async_set_setting("strategy", "charge_now")
+    coord.async_set_setting("operating_mode", "control")
+    assert coord.settings["operating_mode"] == "control"
+    await _tick(hass, 3)
+    assert hass.states.get(CTRL_ENT["dispatch_switch"]).state == "on", log
+    assert hass.states.get(CTRL_ENT["dispatch_mode"]).state == "State of Charge Control (2)"
+    assert float(hass.states.get(CTRL_ENT["dispatch_power"]).state) == -2.5
+    assert float(hass.states.get(CTRL_ENT["dispatch_stop_soc"]).state) == 100
+    assert float(hass.states.get(CTRL_ENT["dispatch_duration"]).state) == 5
+    assert ("switch", "turn_on", None) in log
+    assert coord.controller.expected == "soc_control"
+
+    # gevaarlijke modus van buitenaf -> stoppen, Dispatch uit, Advies, melding
+    hass.states.async_set(CTRL_ENT["dispatch_mode_sensor"], "19")
+    await _tick(hass, 6)
+    assert coord.settings["operating_mode"] == "advice"
+    assert hass.states.get(CTRL_ENT["dispatch_switch"]).state == "off"
+    assert any(x[0] == "notify" for x in log), log
+
+    # opnieuw sturen, nu 'Uit' als strategie -> engine idle -> modus 2 met 0 kW
+    coord.async_set_setting("strategy", "off")
+    coord.async_set_setting("operating_mode", "control")
+    await _tick(hass, 9)
+    assert hass.states.get(CTRL_ENT["dispatch_switch"]).state == "on"
+    assert float(hass.states.get(CTRL_ENT["dispatch_power"]).state) == 0.0
+
+    # iemand zet de Dispatch uit -> VBC vecht niet terug maar stopt met sturen
+    coord.controller.last_write_ms -= 20_000
+    hass.states.async_set(CTRL_ENT["dispatch_switch"], "off")
+    await _tick(hass, 12)
+    await _tick(hass, 15)
+    assert coord.settings["operating_mode"] == "advice"
+    assert hass.states.get(CTRL_ENT["dispatch_switch"]).state == "off"
+
+    # Uit -> geen schrijfacties meer
+    coord.async_set_setting("operating_mode", "off")
+    n = len(log)
+    await _tick(hass, 18)
+    assert len(log) == n
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_control_requires_entities(hass: HomeAssistant) -> None:
+    _set_states(hass)
+    hass.services.async_register("persistent_notification", "create", lambda call: None)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    coord.async_set_setting("operating_mode", "control")
+    assert coord.settings["operating_mode"] == "advice"
+    assert await hass.config_entries.async_unload(entry.entry_id)

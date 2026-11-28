@@ -1,6 +1,6 @@
 [
   {
-    "title": "Versatile Battery Control (v0.1)",
+    "title": "Versatile Battery Control (v0.2)",
     "path": "vbc",
     "type": "sections",
     "max_columns": 3,
@@ -10,7 +10,7 @@
         "cards": [
           {
             "type": "heading",
-            "heading": "Echte batterij (advies)",
+            "heading": "Echte batterij",
             "icon": "mdi:battery-sync"
           },
           {
@@ -29,9 +29,25 @@
           {
             "type": "tile",
             "entity": "sensor.versatile_battery_control_advice",
-            "name": "VBC zou nu sturen",
+            "name": "Opdracht VBC",
             "grid_options": {
               "columns": 12
+            }
+          },
+          {
+            "type": "tile",
+            "entity": "sensor.versatile_battery_control_real_revenue_today",
+            "name": "Opbrengst echte batterij vandaag",
+            "grid_options": {
+              "columns": 6
+            }
+          },
+          {
+            "type": "tile",
+            "entity": "sensor.versatile_battery_control_real_revenue_total",
+            "name": "Opbrengst echte batterij totaal",
+            "grid_options": {
+              "columns": 6
             }
           },
           {
@@ -39,7 +55,7 @@
             "grid_options": {
               "columns": 12
             },
-            "content": "{% set a = states.sensor.versatile_battery_control_advice.attributes %}{% set b = a.battery or {} %}| | VBC (advies) | Batterij nu |\n|---|---|---|\n| Vermogen | {{ (-(a.limited_w or 0)) }} W | {{ b.power_w }} W |\n| Dispatch | {{ 'uit' if a.mode == 'native' else ('aan' if a.mode == 'soc_control' else '–') }} | {{ 'aan' if b.dispatch_on else 'uit' }}{% if b.dispatch_on %} ({{ b.dispatch_mode }}, {{ b.dispatch_kw }} kW){% endif %} |\n| SoC | ondergrens {{ a.floor_pct }}% | {{ b.soc_pct }}% (cutoff {{ b.cutoff_pct }}%) |\n| Fase | grens {{ a.limit_a }} A{% if a.limited %} · **begrensd** ({{ a.limit_reason }}){% endif %} | {{ b.phase_a }} A |\n\nVermogen: positief = ontladen. Schrijfacties (zou VBC doen): {{ a.writes_per_hour }} per uur."
+            "content": "{% set a = states.sensor.versatile_battery_control_advice.attributes %}{% set b = a.battery or {} %}| | VBC | Batterij nu |\n|---|---|---|\n| Vermogen | {{ (-(a.limited_w or 0)) }} W | {{ b.power_w }} W |\n| Dispatch | {{ 'uit' if a.mode == 'native' else ('aan' if a.mode == 'soc_control' else '–') }} | {{ 'aan' if b.dispatch_on else 'uit' }}{% if b.dispatch_on %} ({{ b.dispatch_mode }}, {{ b.dispatch_kw }} kW){% endif %} |\n| SoC | ondergrens {{ a.floor_pct }}% | {{ b.soc_pct }}% (cutoff {{ b.cutoff_pct }}%) |\n| Fase | grens {{ a.limit_a }} A{% if a.limited %} · **begrensd** ({{ a.limit_reason }}){% endif %} | {{ b.phase_a }} A |\n\nVermogen: positief = ontladen. Schrijfacties: {{ a.writes_per_hour }} per uur. Status sturen: {{ a.controller or '–' }}."
           },
           {
             "type": "tile",
@@ -94,7 +110,7 @@
           {
             "type": "tile",
             "entity": "sensor.versatile_battery_control_revenue_today",
-            "name": "Opbrengst vandaag",
+            "name": "Opbrengst volgens VBC vandaag",
             "grid_options": {
               "columns": 6
             }
@@ -102,7 +118,7 @@
           {
             "type": "tile",
             "entity": "sensor.versatile_battery_control_revenue_total",
-            "name": "Opbrengst totaal (sinds start)",
+            "name": "Opbrengst volgens VBC totaal",
             "grid_options": {
               "columns": 6
             }

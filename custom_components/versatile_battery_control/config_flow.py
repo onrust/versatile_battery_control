@@ -12,7 +12,8 @@ from homeassistant.helpers import selector
 from .const import (
     ALPHAESS_SUGGEST, CONF_BATT_CHARGE_ENERGY, CONF_BATT_CUTOFF, CONF_BATT_DISCHARGE_ENERGY, CONF_BATT_POWER,
     CONF_BATT_POWER_INVERT, CONF_BATT_SOC, CONF_DISPATCH_MODE, CONF_DISPATCH_POWER, CONF_DISPATCH_SWITCH,
-    CONF_PHASE_CURRENT, CONF_PHASE_VOLTAGE,
+    CONF_PHASE_CURRENT, CONF_PHASE_VOLTAGE, CONF_DISPATCH_DURATION, CONF_DISPATCH_SOC,
+    CONF_DISPATCH_START_SENSOR, CONF_DISPATCH_ACTIVE_SENSOR, CONF_DISPATCH_MODE_SENSOR,
     CONF_CAPACITY, CONF_DEPRECIATION, CONF_EV_ENERGY, CONF_EV_POWER, CONF_EXPORT_ENERGY,
     CONF_FEED_IN, CONF_FORECAST_REMAINING, CONF_FORECAST_TODAY, CONF_FORECAST_TOMORROW,
     CONF_GRID_EXPORT, CONF_GRID_IMPORT, CONF_IMPORT_ENERGY, CONF_MAX_POWER, CONF_NAME,
@@ -65,6 +66,11 @@ def battery_entities_schema() -> vol.Schema:
         vol.Optional(CONF_DISPATCH_SWITCH): _entity("switch"),
         vol.Optional(CONF_DISPATCH_MODE): _entity("select"),
         vol.Optional(CONF_DISPATCH_POWER): _entity("number"),
+        vol.Optional(CONF_DISPATCH_DURATION): _entity("number"),
+        vol.Optional(CONF_DISPATCH_SOC): _entity("number"),
+        vol.Optional(CONF_DISPATCH_START_SENSOR): _sensor(),
+        vol.Optional(CONF_DISPATCH_ACTIVE_SENSOR): _sensor(),
+        vol.Optional(CONF_DISPATCH_MODE_SENSOR): _sensor(),
     })
 
 
@@ -128,6 +134,6 @@ class VersatileBatteryOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
-        current = {**self.config_entry.data, **self.config_entry.options}
+        current = {**suggest_battery_entities(self.hass), **self.config_entry.data, **self.config_entry.options}
         schema = vol.Schema({**sensors_schema().schema, **battery_entities_schema().schema})
         return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, current))

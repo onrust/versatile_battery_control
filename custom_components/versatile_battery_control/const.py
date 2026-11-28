@@ -1,7 +1,7 @@
 """Constants for Versatile Battery Control."""
 from __future__ import annotations
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 DOMAIN = "versatile_battery_control"
 PLATFORMS = ["sensor", "number", "select", "date", "time"]
@@ -38,6 +38,17 @@ CONF_PHASE_VOLTAGE = "phase_voltage"             # V, spanning op die fase (opti
 CONF_DISPATCH_SWITCH = "dispatch_switch"         # voor v0.2 (sturen) en om de huidige stand te tonen
 CONF_DISPATCH_MODE = "dispatch_mode"
 CONF_DISPATCH_POWER = "dispatch_power"
+CONF_DISPATCH_DURATION = "dispatch_duration"     # number, minuten (wordt steeds opnieuw gezet = watchdog)
+CONF_DISPATCH_SOC = "dispatch_stop_soc"          # number, stop-SoC in %
+CONF_DISPATCH_START_SENSOR = "dispatch_start_sensor"    # sensor, register: 1 = dispatch actief
+CONF_DISPATCH_ACTIVE_SENSOR = "dispatch_active_sensor"  # sensor, register: actief vermogen (W, < 0 = laden)
+CONF_DISPATCH_MODE_SENSOR = "dispatch_mode_sensor"      # sensor, register: modusnummer
+CONTROL_KEYS = ("dispatch_switch", "dispatch_mode", "dispatch_power", "dispatch_duration", "dispatch_stop_soc")
+SOC_CONTROL_OPTION = "State of Charge Control (2)"
+DISPATCH_DURATION_MIN = 5
+DISPATCH_REFRESH_SECONDS = 60
+CONTROL_GRACE_SECONDS = 75       # na een schrijfactie: zo lang wachten voor de controle (registers worden ~30 s gepold)
+MIN_WRITE_INTERVAL_SECONDS = 5
 
 # entiteit-suffixen van de AlphaESS Modbus-integratie (senalse/ha-alphaess-modbus), voor voorstellen in de config flow
 ALPHAESS_SUGGEST = {
@@ -49,9 +60,14 @@ ALPHAESS_SUGGEST = {
     CONF_DISPATCH_SWITCH: ("switch", "_dispatch"),
     CONF_DISPATCH_MODE: ("select", "_dispatch_mode"),
     CONF_DISPATCH_POWER: ("number", "_dispatch_power"),
+    CONF_DISPATCH_DURATION: ("number", "_dispatch_duration"),
+    CONF_DISPATCH_SOC: ("number", "_dispatch_stop_at_soc"),
+    CONF_DISPATCH_START_SENSOR: ("sensor", "_dispatch_start"),
+    CONF_DISPATCH_ACTIVE_SENSOR: ("sensor", "_dispatch_active_power"),
+    CONF_DISPATCH_MODE_SENSOR: ("sensor", "_dispatch_mode"),
 }
 
-OPERATING_MODES = ["off", "advice"]               # "control" volgt in v0.2
+OPERATING_MODES = ["off", "advice", "control"]
 DEFAULT_OPERATING_MODE = "advice"
 PHASE_STALE_SECONDS = 30
 

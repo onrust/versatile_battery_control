@@ -33,7 +33,7 @@
       },
       "battery_entities": {
         "title": "Versatile Battery Control: battery entities",
-        "description": "Choose the entities of your real battery. For an AlphaESS with the Modbus integration they are suggested already. In this version VBC only reads; nothing is written to the battery.",
+        "description": "Choose the entities of your real battery. For an AlphaESS with the Modbus integration they are suggested already. Control needs the five Dispatch entities; VBC uses the three register sensors to check that the battery does what VBC set.",
         "data": {
           "battery_soc": "Battery: state of charge (%)",
           "battery_power": "Battery: inverter AC power (W, positive = discharging)",
@@ -43,9 +43,14 @@
           "battery_discharge_energy": "Battery: discharged energy (kWh meter) (optional)",
           "phase_current": "Current on the battery's phase (A) (optional, for the phase limiter)",
           "phase_voltage": "Voltage on that phase (V) (optional)",
-          "dispatch_switch": "Dispatch switch (optional)",
-          "dispatch_mode": "Dispatch mode (optional)",
-          "dispatch_power": "Dispatch power (optional)"
+          "dispatch_switch": "Dispatch switch (required for control)",
+          "dispatch_mode": "Dispatch mode (required for control)",
+          "dispatch_power": "Dispatch power (required for control)",
+          "dispatch_duration": "Dispatch duration (optional, required for control)",
+          "dispatch_stop_soc": "Dispatch stop SoC (optional, required for control)",
+          "dispatch_start_sensor": "Dispatch active (register sensor, for monitoring)",
+          "dispatch_active_sensor": "Dispatch active power (register sensor, for monitoring)",
+          "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)"
         }
       }
     },
@@ -81,9 +86,14 @@
           "battery_discharge_energy": "Battery: discharged energy (kWh meter) (optional)",
           "phase_current": "Current on the battery's phase (A) (optional, for the phase limiter)",
           "phase_voltage": "Voltage on that phase (V) (optional)",
-          "dispatch_switch": "Dispatch switch (optional)",
-          "dispatch_mode": "Dispatch mode (optional)",
-          "dispatch_power": "Dispatch power (optional)"
+          "dispatch_switch": "Dispatch switch (required for control)",
+          "dispatch_mode": "Dispatch mode (required for control)",
+          "dispatch_power": "Dispatch power (required for control)",
+          "dispatch_duration": "Dispatch duration (optional, required for control)",
+          "dispatch_stop_soc": "Dispatch stop SoC (optional, required for control)",
+          "dispatch_start_sensor": "Dispatch active (register sensor, for monitoring)",
+          "dispatch_active_sensor": "Dispatch active power (register sensor, for monitoring)",
+          "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)"
         }
       }
     }
@@ -154,13 +164,19 @@
         "name": "Selected quarter"
       },
       "advice": {
-        "name": "Advised battery command"
+        "name": "Battery command"
       },
       "phase_limit": {
         "name": "Phase limiting"
       },
       "effective_min_soc": {
         "name": "Effective minimum SoC"
+      },
+      "real_revenue_today": {
+        "name": "Real battery revenue today"
+      },
+      "real_revenue_total": {
+        "name": "Real battery revenue total"
       }
     },
     "number": {
@@ -231,7 +247,8 @@
         "name": "Operating mode",
         "state": {
           "off": "Off",
-          "advice": "Advice (watch only)"
+          "advice": "Advice (watch only)",
+          "control": "Control"
         }
       }
     },
