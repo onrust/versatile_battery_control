@@ -47,6 +47,7 @@ class SimInputs:
     tomorrow_valid: bool = True
     min_soc_pct: float = 0.0
     rte: float = RTE
+    store_bonus: float = 0.0
 
 
 def r3(x):
@@ -269,7 +270,7 @@ def simulate(inp: SimInputs) -> dict:
                 drempel = duurste_laadprijs(head, b.start_ms)
                 if drempel is None:
                     return False
-                if drempel * ONEWAY - WEAR <= export_price:
+                if drempel + max(0.0, inp.store_bonus or 0.0) <= export_price:
                     return False
                 p["w"] = max(0, min(MAXP / 1000, productie_w / 1000, laad_max_kw)) * 1000
                 return p["w"] > 1

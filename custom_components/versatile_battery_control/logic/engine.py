@@ -76,6 +76,7 @@ class Inputs:
     solar_map: dict = field(default_factory=dict)  # {ms: kWh}
     solar_factor: float = 0.0
     rte: float = RTE               # round-trip-rendement (0..1)
+    store_bonus: float = 0.0       # €/kWh: zon eerder opslaan (prijzen morgen onbekend en morgen weinig zon)
 
 
 @dataclass
@@ -476,11 +477,13 @@ def engine_tick(inp: Inputs, st: State) -> dict:
             drempel = duurste_benodigde_laadprijs(headroom)
             if drempel is None:
                 return None
-            waarde_opslaan = drempel * ONEWAY - WEAR_PER_KWH
-            if waarde_opslaan <= export_price:
+            # Alternatief voor opslaan nu is dezelfde ruimte later uit het net vullen: dezelfde laadverliezen en
+            # slijtage, dus vergelijk terugleverprijs nu met inkoopprijs straks (zonder rendementscorrectie).
+            bonus = max(0.0, num(inp.store_bonus, 0))
+            if drempel + bonus <= export_price:
                 return None
             kw = min(MAXP / 1000, p1_productie / 1000, headroom / (ONEWAY * DT_H))
-            return max(0, kw) * 1000, drempel
+            return max(0, kw) * 1000, drempel, drempel <= export_price
 
         def pak_zon_overschot(context):
             opslag = zon_overschot_opslag()
@@ -489,7 +492,8 @@ def engine_tick(inp: Inputs, st: State) -> dict:
             cc["v"] = export_price
             res["p"] = opslag[0]
             if res["p"] > 1:
-                res["r"] = msg(lang, "store_surplus", w=jsround(res["p"]), threshold=fx(opslag[1], 3), price=fx(export_price, 3), context=context)
+                key = "store_surplus_unknown" if opslag[2] else "store_surplus"
+                res["r"] = msg(lang, key, w=jsround(res["p"]), threshold=fx(opslag[1], 3), price=fx(export_price, 3), context=context)
                 return True
             return False
 

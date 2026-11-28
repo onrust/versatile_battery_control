@@ -102,6 +102,7 @@ class VersatileBatteryCoordinator:
         self.limiter_state = lim.LimiterState()
         self.adapter_state = ad.AdapterState()
         self.controller = DispatchController(hass, self.cfg)
+        self.store_bonus = 0.0     # €/kWh: zon eerder opslaan als morgen onbekend en donker is
         self.real = {"today": 0.0, "total": 0.0, "day": None}   # gemeten opbrengst van de echte batterij
 
         # rekenstaat
@@ -363,6 +364,22 @@ class VersatileBatteryCoordinator:
         b["dispatch_kw"] = _num(pwr)
         return b
 
+    def _store_bonus(self, tomorrow_valid: bool, profile_fn, now_ms: int) -> float:
+        """Zolang de prijzen van morgen onbekend zijn en de zon morgen het verwachte huisverbruik niet dekt,
+        slaat VBC zon-overschot ook op als terugleveren nu tot de minimale winst per kWh beter lijkt."""
+        if tomorrow_valid:
+            self._bonus_reason = "prijzen morgen bekend"
+            return 0.0
+        solar = _num(self._state(CONF_FORECAST_TOMORROW))
+        if solar is None:
+            return 0.0
+        solar *= self._solar_factor()
+        d0 = datetime.fromtimestamp(now_ms / 1000, AMS).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        start = int(d0.timestamp() * 1000)
+        house = sum(profile_fn(start + h * 3_600_000) for h in range(24)) / 1000
+        self._bonus_reason = f"morgen zon {solar:.1f} kWh, huis {house:.1f} kWh"
+        return float(self.settings["min_margin"]) if solar < house else 0.0
+
     def _floor_pct(self) -> float:
         """Effectieve ondergrens: de hoogste van de eigen minimum-SoC en de ontlaad-cutoff van de batterij."""
         return max(float(self.settings["min_soc"]), float(self.batt.get("cutoff_pct") or 0.0))
@@ -419,6 +436,7 @@ class VersatileBatteryCoordinator:
                 solar_map=self.solar_corr,
                 solar_factor=self._solar_factor(),
                 rte=self.settings["rte"] / 100,
+                store_bonus=self.store_bonus,
             )
             self.outputs = await self.hass.async_add_executor_job(engine_tick, inp, st)
             self._real_revenue_tick(now_ms, meas_net, net)
@@ -761,6 +779,7 @@ class VersatileBatteryCoordinator:
         raw_prices, tomorrow_valid = self._nordpool_raw()
         hours = parse_prices(raw_prices, [], False)
         profile_fn = make_consumption_fn(self.profile, self.profile_info.get("fallback_w", 400.0))
+        self.store_bonus = self._store_bonus(tomorrow_valid, profile_fn, now_ms)
         params = Params(
             capacity_kwh=self.settings["capacity"], min_soc_pct=self._floor_pct(), max_power_kw=self.settings["max_power"],
             wear_per_kwh=self._wear_per_kwh(), feed_in_discount=self.settings["feed_in_discount"],
@@ -770,7 +789,8 @@ class VersatileBatteryCoordinator:
         result = await self.hass.async_add_executor_job(
             plan_day, hours, params, now_ms, profile_fn, self.solar_corr, self.schedule)
         self.schedule = result.schedule
-        self.plan_info = {"plan": result.plan, "solar_surplus_kwh": round(result.solar_surplus_kwh, 2), "blocks": result.n_blocks}
+        self.plan_info = {"plan": result.plan, "solar_surplus_kwh": round(result.solar_surplus_kwh, 2), "blocks": result.n_blocks,
+                          "store_bonus": self.store_bonus, "store_bonus_reason": getattr(self, "_bonus_reason", "")}
         # 3. verwachte opbrengst
         blocks = []
         for h in raw_prices:
@@ -793,7 +813,7 @@ class VersatileBatteryCoordinator:
             wear_per_kwh=self._wear_per_kwh(), profile=self.profile,
             base_load_fallback_w=self.profile_info.get("fallback_w", 400.0), solar_map=self.solar_corr,
             solar_factor=self._solar_factor(), blocks=blocks, tomorrow_valid=tomorrow_valid, min_soc_pct=self._floor_pct(),
-            rte=self.settings["rte"] / 100)
+            rte=self.settings["rte"] / 100, store_bonus=self.store_bonus)
         self.sim = await self.hass.async_add_executor_job(simulate, sim_in)
         self.sim["calculated_at"] = datetime.now(timezone.utc).isoformat()
         self._notify()
