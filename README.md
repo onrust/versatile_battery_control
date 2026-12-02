@@ -57,6 +57,16 @@ now driving a physical battery.
 * **Measured revenue** of the real battery (including standby use and losses), next to the revenue VBC expects.
 * A ready-made **dashboard** that is created automatically, and English and Dutch texts throughout.
 
+<p align="center">
+  <img src="assets/screenshots/how-it-works.png" width="900" alt="How Versatile Battery Control works: inputs, planner and engine, outputs and battery commands">
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/example-schedule.png" width="900"
+       alt="Example: price curve with planned charging (blue) and discharging (orange) and the resulting state of charge">
+  <br><em>Example plan made by the planner on real Nordpool prices (16 kWh / 7 kW, 5 % floor). Charging is blue, discharging orange.</em>
+</p>
+
 ## Supported batteries
 
 | Battery | Integration | Status |
@@ -151,6 +161,18 @@ On a new installation VBC creates the dashboard **VBC** (`/vbc-dashboard`) in th
 own entities. You can rebuild or update it at any time with the action `versatile_battery_control.generate_dashboard`.
 If automatic creation is not possible, VBC shows a notification and writes the configuration to
 `/config/versatile_battery_control/dashboard.yaml`, to paste into a new dashboard (raw configuration editor).
+
+<p align="center">
+  <img src="assets/screenshots/dashboard-forecast.png" width="900" alt="Forecast view: expected solar yield per hour for today and tomorrow">
+  <br><em>Forecast view: expected solar yield for today and tomorrow.</em>
+</p>
+<p align="center">
+  <img src="assets/screenshots/dashboard-history.png" width="900" alt="History view: totals of the chosen day, price and state of charge, charging and discharging per quarter">
+  <br><em>History view: pick a day and a quarter to see what the battery did and why (Dutch interface).</em>
+</p>
+<p align="center">
+  <img src="assets/screenshots/dashboard-history-tooltip.png" width="700" alt="History chart with a tooltip showing the plan and the actual result of a quarter">
+</p>
 
 ## Entities and settings
 

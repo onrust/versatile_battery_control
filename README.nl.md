@@ -57,6 +57,16 @@ nu voor een fysieke batterij.
 * **Gemeten opbrengst** van de echte batterij (inclusief rustverbruik en verliezen), naast de opbrengst volgens VBC.
 * Een kant-en-klaar **dashboard** dat vanzelf wordt aangemaakt, en alle teksten in het Nederlands en Engels.
 
+<p align="center">
+  <img src="assets/screenshots/how-it-works.png" width="900" alt="Hoe Versatile Battery Control werkt: invoer, planner en engine, uitvoer en opdrachten aan de batterij">
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/example-schedule.png" width="900"
+       alt="Voorbeeld: prijscurve met gepland laden (blauw) en ontladen (oranje) en de laadtoestand die daaruit volgt">
+  <br><em>Voorbeeldplan van de planner op echte Nordpool-prijzen (16 kWh / 7 kW, 5 % ondergrens). Laden is blauw, ontladen oranje.</em>
+</p>
+
 ## Ondersteunde batterijen
 
 | Batterij | Integratie | Status |
@@ -151,6 +161,18 @@ Bij een nieuwe installatie maakt VBC zelf het dashboard **VBC** (`/vbc-dashboard
 entiteiten. Met de actie `versatile_battery_control.generate_dashboard` kun je het altijd opnieuw opbouwen of bijwerken.
 Lukt automatisch aanmaken niet, dan toont VBC een melding en schrijft hij de configuratie naar
 `/config/versatile_battery_control/dashboard.yaml`, om te plakken in een nieuw dashboard (raw-configuratie-editor).
+
+<p align="center">
+  <img src="assets/screenshots/dashboard-forecast.png" width="900" alt="Voorspelling: verwachte zonne-opbrengst per uur voor vandaag en morgen">
+  <br><em>Voorspelling: verwachte zonne-opbrengst voor vandaag en morgen.</em>
+</p>
+<p align="center">
+  <img src="assets/screenshots/dashboard-history.png" width="900" alt="Historie: totalen van de gekozen dag, prijs en laadtoestand, laden en ontladen per kwartier">
+  <br><em>Historie: kies een dag en een kwartier en zie wat de batterij deed en waarom.</em>
+</p>
+<p align="center">
+  <img src="assets/screenshots/dashboard-history-tooltip.png" width="700" alt="Historiegrafiek met een tooltip met het plan en het werkelijke resultaat van een kwartier">
+</p>
 
 ## Entiteiten en instellingen
 
