@@ -1,6 +1,11 @@
 {
   "domain": "versatile_battery_control",
   "name": "Versatile Battery Control",
+  "after_dependencies": [
+    "lovelace",
+    "persistent_notification",
+    "websocket_api"
+  ],
   "codeowners": [
     "@onrust"
   ],
@@ -13,5 +18,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/onrust/versatile_battery_control/issues",
   "requirements": [],
-  "version": "0.2.3"
+  "version": "0.3.0"
 }

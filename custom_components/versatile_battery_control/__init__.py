@@ -57,9 +57,12 @@ def _register_services(hass: HomeAssistant) -> None:
                                  schema=vol.Schema({vol.Optional("days", default=10): vol.Coerce(int)}))
 
     async def _generate_dashboard(call: ServiceCall) -> dict:
-        """Bouw het dashboard met de eigen entiteiten, schrijf het naar /config/versatile_battery_control/ en geef het (alleen de views) terug."""
+        """Bouw het dashboard met de eigen entiteiten. Standaard wordt het direct aangemaakt of bijgewerkt
+        (zijbalk: 'VBC'); daarnaast schrijft de service het naar /config/versatile_battery_control/dashboard.yaml
+        en geeft de configuratie terug."""
         from homeassistant.util.yaml import dump
         from .dashboard import build_dashboard
+        from .dashboard.create import async_create_or_update
 
         out: dict = {}
         for coord in hass.data.get(DOMAIN, {}).values():
@@ -73,11 +76,17 @@ def _register_services(hass: HomeAssistant) -> None:
                     f.write(text)
 
             await hass.async_add_executor_job(_write)
-            out = cfg
+            out = dict(cfg)
+            if call.data.get("create", True):
+                url = call.data.get("url_path") or "vbc-dashboard"
+                err = await async_create_or_update(hass, url, call.data.get("title") or "VBC", cfg)
+                out["dashboard"] = {"url_path": url, "created": err is None, "error": err}
             break
         return out
-
-    hass.services.async_register(DOMAIN, SERVICE_GENERATE_DASHBOARD, _generate_dashboard, schema=vol.Schema({}),
+    hass.services.async_register(DOMAIN, SERVICE_GENERATE_DASHBOARD, _generate_dashboard,
+                                 schema=vol.Schema({vol.Optional("create", default=True): bool,
+                                                    vol.Optional("url_path"): vol.All(str, vol.Match(r"^[a-z0-9]+-[a-z0-9-]+$")),
+                                                    vol.Optional("title"): str}),
                                  supports_response=SupportsResponse.OPTIONAL)
 
 
@@ -89,7 +98,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     _register_services(hass)
     coordinator.async_start()
+    if not coordinator.dashboard_done:
+        _schedule_first_dashboard(hass, coordinator)
     return True
+
+
+def _schedule_first_dashboard(hass: HomeAssistant, coordinator) -> None:
+    """Bij de eerste installatie het dashboard één keer automatisch aanmaken (zodra HA volledig gestart is)."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState, Event
+
+    async def _create(_event: Event | None = None) -> None:
+        from .dashboard import build_dashboard
+        from .dashboard.create import async_create_or_update
+
+        err = await async_create_or_update(hass, "vbc-dashboard", "VBC", build_dashboard(coordinator.cfg))
+        coordinator.dashboard_done = True          # ook bij een fout niet elke start opnieuw proberen
+        coordinator._request_save(2, urgent=True)
+        if err:
+            from homeassistant.components import persistent_notification
+            persistent_notification.async_create(
+                hass, "Het dashboard kon niet automatisch worden aangemaakt. Roep de actie "
+                      f"'{DOMAIN}.generate_dashboard' aan, of plak /config/versatile_battery_control/dashboard.yaml "
+                      f"in een nieuw dashboard (raw-configuratie-editor). Reden: {err}",
+                title="Versatile Battery Control", notification_id=f"{DOMAIN}_dashboard")
+
+    if hass.state is CoreState.running:
+        hass.async_create_task(_create())
+    else:
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _create)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

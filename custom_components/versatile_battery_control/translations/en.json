@@ -304,7 +304,21 @@
     },
     "generate_dashboard": {
       "name": "Generate dashboard",
-      "description": "Builds the ready-made dashboard with your own entities, writes it to /config/versatile_battery_control/dashboard.yaml and returns it."
+      "description": "Builds the ready-made dashboard with your own entities and creates it in the sidebar right away (or updates it). Also writes it to /config/versatile_battery_control/dashboard.yaml.",
+      "fields": {
+        "create": {
+          "name": "Create dashboard",
+          "description": "Create or update the dashboard directly. Off: only return the configuration."
+        },
+        "url_path": {
+          "name": "URL path",
+          "description": "Dashboard address, containing a hyphen (default vbc-dashboard)."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Sidebar name (default VBC)."
+        }
+      }
     }
   }
 }

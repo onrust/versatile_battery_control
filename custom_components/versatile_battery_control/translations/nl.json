@@ -304,7 +304,21 @@
     },
     "generate_dashboard": {
       "name": "Dashboard genereren",
-      "description": "Bouwt het kant-en-klare dashboard met je eigen entiteiten, schrijft het naar /config/versatile_battery_control/dashboard.yaml en toont het resultaat."
+      "description": "Bouwt het kant-en-klare dashboard met je eigen entiteiten en maakt het direct aan in de zijbalk (of werkt het bij). Schrijft het ook naar /config/versatile_battery_control/dashboard.yaml.",
+      "fields": {
+        "create": {
+          "name": "Dashboard aanmaken",
+          "description": "Het dashboard direct aanmaken of bijwerken. Uit: alleen de configuratie teruggeven."
+        },
+        "url_path": {
+          "name": "URL-pad",
+          "description": "Adres van het dashboard, met een streepje (standaard vbc-dashboard)."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Naam in de zijbalk (standaard VBC)."
+        }
+      }
     }
   }
 }

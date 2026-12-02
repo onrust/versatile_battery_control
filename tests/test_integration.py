@@ -367,3 +367,28 @@ async def test_ev_blocked_and_reset(hass: HomeAssistant) -> None:
     assert coord.settings["operating_mode"] == "advice"
     assert ("button", "press", None) in log, log
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_generate_dashboard_creates_dashboard(hass: HomeAssistant) -> None:
+    """generate_dashboard maakt het dashboard direct aan in Home Assistant (storage-modus)."""
+    from homeassistant.setup import async_setup_component
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+    assert await async_setup_component(hass, "lovelace", {})
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    # nieuwe installatie: het dashboard is al vanzelf aangemaakt
+    assert "vbc-dashboard" in hass.data[LOVELACE_DATA].dashboards
+    assert hass.data[DOMAIN][entry.entry_id].dashboard_done
+    res = await hass.services.async_call(DOMAIN, "generate_dashboard", {}, blocking=True, return_response=True)
+    assert res["dashboard"]["created"], res["dashboard"]
+    store = hass.data[LOVELACE_DATA].dashboards["vbc-dashboard"]
+    cfg = await store.async_load(False)
+    assert cfg["views"][0]["sections"]
+    # nog een keer: bijwerken van het bestaande dashboard
+    res = await hass.services.async_call(DOMAIN, "generate_dashboard", {}, blocking=True, return_response=True)
+    assert res["dashboard"]["created"]
+    assert await hass.config_entries.async_unload(entry.entry_id)

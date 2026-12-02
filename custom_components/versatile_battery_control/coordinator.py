@@ -102,6 +102,7 @@ class VersatileBatteryCoordinator:
         self.limiter_state = lim.LimiterState()
         self.adapter_state = ad.AdapterState()
         self.controller = DispatchController(hass, self.cfg)
+        self.dashboard_done = False
         self.store_bonus = 0.0     # €/kWh: zon eerder opslaan als morgen onbekend en donker is
         self.real = {"today": 0.0, "total": 0.0, "day": None}   # gemeten opbrengst van de echte batterij
 
@@ -153,6 +154,8 @@ class VersatileBatteryCoordinator:
             self.settings["operating_mode"] = DEFAULT_OPERATING_MODE
         self.restored = {"soc": data.get("soc"), "total": data.get("total"), "today": data.get("today"), "avgcost": data.get("avgcost")}
         self.day = data.get("day")
+        # bestaande installaties (al opgeslagen gegevens zonder deze sleutel) krijgen geen extra dashboard
+        self.dashboard_done = bool(data.get("dashboard_done", bool(data)))
         if isinstance(data.get("real"), dict):
             self.real.update({k: data["real"].get(k, self.real[k]) for k in self.real})
         if self.settings["operating_mode"] == "control" and self.controller.missing():
@@ -290,6 +293,7 @@ class VersatileBatteryCoordinator:
             "imported": 3 if self._imported else 0,
             "acc": self.acc.to_dict() if self.acc else None,
             "real": self.real,
+            "dashboard_done": self.dashboard_done,
         }
 
     # ------------------------------------------------------------------ invoer lezen
