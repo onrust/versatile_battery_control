@@ -139,6 +139,11 @@ VBC gebruikt maar twee standen:
 
 Dispatch-modus 1 en 19 worden **nooit** gebruikt: op de VitaPower lieten die de batterij op vol vermogen ontladen.
 
+<p align="center">
+  <img src="assets/screenshots/dashboard-real-battery.png" width="560" alt="Dashboardkaart die de opdracht van VBC naast de werkelijke stand van de batterij zet">
+  <br><em>De kaart "Echte batterij": de opdracht van VBC naast wat de batterij op dat moment doet.</em>
+</p>
+
 ## Veiligheid
 
 * **Watchdog**: elke opdracht duurt 5 minuten en wordt elke minuut vernieuwd. Stopt Home Assistant of VBC, dan valt de

@@ -139,6 +139,11 @@ VBC only ever uses two states:
 
 Dispatch modes 1 and 19 are **never** used: on the VitaPower they made the battery discharge at full power.
 
+<p align="center">
+  <img src="assets/screenshots/dashboard-real-battery.png" width="560" alt="Dashboard card comparing what VBC commands with what the battery is doing now">
+  <br><em>The "real battery" card: VBC's command next to what the battery is actually doing (Dutch interface).</em>
+</p>
+
 ## Safety
 
 * **Watchdog**: every command lasts 5 minutes and is renewed every minute. If Home Assistant or VBC stops, the battery
