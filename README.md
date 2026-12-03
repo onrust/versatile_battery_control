@@ -169,6 +169,10 @@ own entities. You can rebuild or update it at any time with the action `versatil
 If automatic creation is not possible, VBC shows a notification and writes the configuration to
 `/config/versatile_battery_control/dashboard.yaml`, to paste into a new dashboard (raw configuration editor).
 
+In **Control** mode the power flow diagram and the history show what really happens (measured battery and grid power),
+also when the phase limiter, the floor recharge or the battery's own control deviates from the plan. In **Advice** mode
+they show the planner values.
+
 <p align="center">
   <img src="assets/screenshots/dashboard-forecast.png" width="900" alt="Forecast view: expected solar yield per hour for today and tomorrow">
   <br><em>Forecast view: expected solar yield for today and tomorrow.</em>

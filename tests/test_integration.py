@@ -437,3 +437,35 @@ async def test_floor_recover(hass: HomeAssistant) -> None:
     await _tick(hass, 18)
     assert not coord.floor_recover["active"]
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_measured_flow_in_control(hass: HomeAssistant) -> None:
+    """Sturen: het stroomdiagram toont het gemeten batterij- en netvermogen; Advies: de plannerwaarden."""
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **CTRL_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    _fake_alphaess(hass)
+    hass.services.async_register("persistent_notification", "create", lambda call: None)
+    coord.async_set_setting("strategy", "off")      # planner wil niets; de batterij laadt toch (bv. bijladen)
+    hass.states.async_set("sensor.alphaess_vitapower_inverter_power_l1", "-1000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.net_afname", "1454", {"unit_of_measurement": "W"})
+
+    coord.settings["operating_mode"] = "advice"
+    await _tick(hass, 3)
+    assert coord.outputs["flow_source"] == "plan"
+    assert coord.outputs["charge_w"] == 0
+
+    coord.settings["operating_mode"] = "control"
+    coord._measured_flow(1454.0)
+    o = coord.outputs
+    assert o["flow_source"] == "measured"
+    assert (o["charge_w"], o["discharge_w"], o["effective_import_w"], o["effective_export_w"]) == (1000, 0, 1454, 0)
+    assert o["house_w"] == 454
+    coord.batt["power_w"] = 800.0
+    coord._measured_flow(-300.0)
+    assert (o["charge_w"], o["discharge_w"], o["effective_import_w"], o["effective_export_w"]) == (0, 800, 0, 300)
+    coord.settings["operating_mode"] = "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -169,6 +169,10 @@ entiteiten. Met de actie `versatile_battery_control.generate_dashboard` kun je h
 Lukt automatisch aanmaken niet, dan toont VBC een melding en schrijft hij de configuratie naar
 `/config/versatile_battery_control/dashboard.yaml`, om te plakken in een nieuw dashboard (raw-configuratie-editor).
 
+In de stand **Sturen** tonen het stroomdiagram en de historie wat er echt gebeurt (gemeten batterij- en netvermogen),
+ook als de fasebegrenzer, het bijladen naar de ondergrens of de eigen regeling van de batterij afwijkt van het plan.
+In **Advies** tonen ze de plannerwaarden.
+
 <p align="center">
   <img src="assets/screenshots/dashboard-forecast.png" width="900" alt="Voorspelling: verwachte zonne-opbrengst per uur voor vandaag en morgen">
   <br><em>Voorspelling: verwachte zonne-opbrengst voor vandaag en morgen.</em>

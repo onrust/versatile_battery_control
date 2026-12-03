@@ -510,6 +510,22 @@ class VersatileBatteryCoordinator:
             out["power_w"] = w
             out["reason"] = msg(lang, "floor_recover", w=int(w), soc=f"{soc:g}", floor=f"{floor:g}", target=f"{target:g}")
 
+    def _measured_flow(self, meas_net: float) -> None:
+        """In de stand Sturen tonen de stroomsensoren (laden/ontladen, effectieve afname/teruglevering) wat er echt
+        gebeurt: gemeten batterijvermogen en gemeten netvermogen. Zo kloppen het diagram en het archief ook als de
+        begrenzer, het bijladen naar de ondergrens of de eigen regeling van de batterij afwijkt van de planner.
+        In Advies en Uit blijven het de plannerwaarden."""
+        out, b = self.outputs, self.batt
+        if self.settings["operating_mode"] != "control" or not b.get("power_ok"):
+            out["flow_source"] = "plan"
+            return
+        p = float(b.get("power_w") or 0.0)          # positief = ontladen
+        out["charge_w"] = round(max(0.0, -p))
+        out["discharge_w"] = round(max(0.0, p))
+        out["effective_import_w"] = round(max(0.0, meas_net))
+        out["effective_export_w"] = round(max(0.0, -meas_net))
+        out["flow_source"] = "measured"
+
     def _control_tick(self, now_ms: int, meas_net: float) -> None:
         """Begrenzer en adapter na de engine. In v0.1 wordt er alleen geadviseerd, nooit geschreven."""
         b, out = self.batt, self.outputs
@@ -536,6 +552,7 @@ class VersatileBatteryCoordinator:
                                   "De batterij werkt weer op zijn eigen regeling.")
             else:
                 self.hass.async_create_task(self.controller.apply(cmd, now_ms))
+        self._measured_flow(meas_net)
         nl = str(self.hass.config.language).lower().startswith("nl")
         if cmd["mode"] == ad.NONE:
             text = "Uit" if nl else "Off"
