@@ -1,7 +1,7 @@
 """Constants for Versatile Battery Control."""
 from __future__ import annotations
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 DOMAIN = "versatile_battery_control"
 PLATFORMS = ["sensor", "number", "select", "date", "time"]
@@ -72,6 +72,12 @@ ALPHAESS_SUGGEST = {
 OPERATING_MODES = ["off", "advice", "control"]
 DEFAULT_OPERATING_MODE = "advice"
 PHASE_STALE_SECONDS = 30
+# Bijladen onder de ondergrens: SoC minstens FLOOR_TRIGGER_PCT onder de ondergrens, FLOOR_TRIGGER_SECONDS lang
+# (een enkele SoC-sprong van de BMS telt niet), dan direct laden met FLOOR_CHARGE_W tot ondergrens + FLOOR_TARGET_PCT.
+FLOOR_TRIGGER_PCT = 1.0
+FLOOR_TRIGGER_SECONDS = 180
+FLOOR_TARGET_PCT = 1.0
+FLOOR_CHARGE_W = 1000.0
 
 DEFAULT_NAME = "VBC"
 

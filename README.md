@@ -151,7 +151,9 @@ Dispatch modes 1 and 19 are **never** used: on the VitaPower they made the batte
 * **Monitoring**: if another Dispatch mode than 2 becomes active, if someone changes the mode or switches Dispatch off,
   or if the battery does something else than VBC set (e.g. the app is also controlling it), VBC stops: it presses
   Dispatch Reset, switches to **Advice** and shows a notification. It never fights back.
-* **Floor**: VBC uses the highest of its own minimum SoC and the discharge cutoff read from the battery.
+* **Floor**: VBC uses the highest of its own minimum SoC and the discharge cutoff read from the battery. If the state of charge
+  still drops at least 1 % below it (standby use, or a SoC correction by the BMS) for 3 minutes, VBC recharges right away
+  at 1 kW, regardless of the price, up to the floor + 1 %.
 
 ## Phase limiter
 

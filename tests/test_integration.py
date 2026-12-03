@@ -392,3 +392,48 @@ async def test_generate_dashboard_creates_dashboard(hass: HomeAssistant) -> None
     res = await hass.services.async_call(DOMAIN, "generate_dashboard", {}, blocking=True, return_response=True)
     assert res["dashboard"]["created"]
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_floor_recover(hass: HomeAssistant) -> None:
+    """SoC onder de ondergrens (rustverbruik / BMS-correctie): na 3 minuten direct bijladen tot ondergrens + 1%."""
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    coord.async_set_setting("min_soc", 10.0)
+    soc_ent = "sensor.alphaess_vitapower_battery_state_of_charge"
+
+    # 9,6%: onder de ondergrens, maar niet 1% eronder -> niets
+    hass.states.async_set(soc_ent, "9.6", {"unit_of_measurement": "%"})
+    await _tick(hass, 3)
+    assert coord.floor_recover["below_since"] is None and not coord.floor_recover["active"]
+
+    # 8%: drempel bereikt, maar pas na 3 minuten ingrijpen (een losse BMS-sprong telt niet)
+    hass.states.async_set(soc_ent, "8.0", {"unit_of_measurement": "%"})
+    await _tick(hass, 6)
+    assert coord.floor_recover["below_since"] is not None and not coord.floor_recover["active"]
+    coord.floor_recover["below_since"] -= 200_000          # de coördinator rekent met de echte klok
+    await _tick(hass, 9)
+    c = coord.control
+    assert coord.floor_recover["active"], coord.floor_recover
+    assert c["mode"] == "soc_control" and c["dispatch_kw"] == -1.0, c
+    assert "ondergrens" in coord.outputs["reason"] or "minimum" in coord.outputs["reason"]
+
+    # 10,4%: nog doorladen (doel is 11%)
+    hass.states.async_set(soc_ent, "10.4", {"unit_of_measurement": "%"})
+    await _tick(hass, 12)
+    assert coord.floor_recover["active"]
+    # 11%: klaar
+    hass.states.async_set(soc_ent, "11.0", {"unit_of_measurement": "%"})
+    await _tick(hass, 15)
+    assert not coord.floor_recover["active"]
+
+    # strategie 'Uit': nooit bijladen
+    coord.async_set_setting("strategy", "off")
+    hass.states.async_set(soc_ent, "7.0", {"unit_of_measurement": "%"})
+    coord.floor_recover["below_since"] = 0
+    await _tick(hass, 18)
+    assert not coord.floor_recover["active"]
+    assert await hass.config_entries.async_unload(entry.entry_id)

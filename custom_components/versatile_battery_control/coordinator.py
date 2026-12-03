@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 
 from .archive_store import ArchiveStore
 from .const import (
+    FLOOR_CHARGE_W, FLOOR_TARGET_PCT, FLOOR_TRIGGER_PCT, FLOOR_TRIGGER_SECONDS,
     CONF_CAPACITY, CONF_DEPRECIATION, CONF_EV_ENERGY, CONF_EV_POWER, CONF_EXPORT_ENERGY, CONF_FEED_IN,
     CONF_FORECAST_REMAINING, CONF_FORECAST_TODAY, CONF_FORECAST_TOMORROW, CONF_GRID_EXPORT, CONF_GRID_IMPORT,
     CONF_IMPORT_ENERGY, CONF_MAX_POWER, CONF_NORDPOOL, CONF_PRICE, CONF_SOLAR_ENERGY, CONF_SOLAR_POWER,
@@ -29,6 +30,7 @@ from .logic import zon_log
 from .logic import archive as arch
 from .controller import DispatchController
 from .logic import adapter as ad
+from .logic.messages import msg
 from .logic import limiter as lim
 from .logic.engine import Block, Inputs, State as EngineState, engine_tick
 from .logic.planner import AMS, Params, make_consumption_fn, parse_prices, plan_day
@@ -103,6 +105,7 @@ class VersatileBatteryCoordinator:
         self.adapter_state = ad.AdapterState()
         self.controller = DispatchController(hass, self.cfg)
         self.dashboard_done = False
+        self.floor_recover = {"active": False, "below_since": None}
         self.store_bonus = 0.0     # €/kWh: zon eerder opslaan als morgen onbekend en donker is
         self.real = {"today": 0.0, "total": 0.0, "day": None}   # gemeten opbrengst van de echte batterij
 
@@ -477,9 +480,40 @@ class VersatileBatteryCoordinator:
         self.real["today"] += delta
         self.real["total"] += delta
 
+    def _floor_recover_tick(self, now_ms: int) -> None:
+        """Is de SoC (door rustverbruik of een BMS-correctie) onder de ondergrens gezakt, dan direct bijladen,
+        ongeacht de prijs. Pas na FLOOR_TRIGGER_SECONDS onder de drempel, zodat een losse SoC-sprong niets doet;
+        stoppen bij ondergrens + FLOOR_TARGET_PCT, zodat het niet steeds opnieuw begint."""
+        fr, out = self.floor_recover, self.outputs
+        soc = self.batt.get("soc_pct")
+        floor = self._floor_pct()
+        target = floor + FLOOR_TARGET_PCT
+        allowed = self.settings["strategy"] not in ("off", "discharge_now") and floor > 0
+        if soc is None or not allowed:
+            fr.update(active=False, below_since=None)
+            return
+        if fr["active"]:
+            if soc >= target:
+                fr.update(active=False, below_since=None)
+        elif soc <= floor - FLOOR_TRIGGER_PCT:
+            if fr["below_since"] is None:
+                fr["below_since"] = now_ms
+            if (now_ms - fr["below_since"]) / 1000 >= FLOOR_TRIGGER_SECONDS:
+                fr["active"] = True
+        else:
+            fr["below_since"] = None
+        if not fr["active"]:
+            return
+        w = min(FLOOR_CHARGE_W, self.settings["max_power"] * 1000)
+        if float(out.get("power_w") or 0) < w:
+            lang = "nl" if str(self.hass.config.language).lower().startswith("nl") else "en"
+            out["power_w"] = w
+            out["reason"] = msg(lang, "floor_recover", w=int(w), soc=f"{soc:g}", floor=f"{floor:g}", target=f"{target:g}")
+
     def _control_tick(self, now_ms: int, meas_net: float) -> None:
         """Begrenzer en adapter na de engine. In v0.1 wordt er alleen geadviseerd, nooit geschreven."""
         b, out = self.batt, self.outputs
+        self._floor_recover_tick(now_ms)
         desired = float(out.get("power_w") or 0)
         has_phase = bool(self.cfg.get(CONF_PHASE_CURRENT))
         age = b.get("phase_age_s")

@@ -151,7 +151,9 @@ Dispatch-modus 1 en 19 worden **nooit** gebruikt: op de VitaPower lieten die de 
 * **Bewaking**: wordt er een andere Dispatch-modus dan 2 actief, wijzigt iemand de modus of zet iemand de Dispatch uit,
   of doet de batterij iets anders dan VBC heeft ingesteld (bijvoorbeeld omdat de app ook stuurt), dan stopt VBC: hij drukt
   op Dispatch Reset, schakelt naar **Advies** en toont een melding. Hij vecht nooit terug.
-* **Ondergrens**: VBC gebruikt de hoogste van zijn eigen minimum-SoC en de ontlaad-cutoff die hij uit de batterij leest.
+* **Ondergrens**: VBC gebruikt de hoogste van zijn eigen minimum-SoC en de ontlaad-cutoff die hij uit de batterij leest. Zakt
+  de laadtoestand toch 3 minuten lang minstens 1% daaronder (door rustverbruik of een SoC-correctie van de BMS), dan laadt VBC
+  direct bij met 1 kW, ongeacht de prijs, tot de ondergrens + 1%.
 
 ## Fasebegrenzer
 

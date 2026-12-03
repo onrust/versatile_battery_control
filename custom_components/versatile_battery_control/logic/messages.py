@@ -16,6 +16,7 @@ EV_LABELS = {
 M: dict[str, dict[str, str]] = {
     "nl": {
         "manual_charge": "Laden @ {w} W — handmatig, vol vermogen",
+        "floor_recover": "Laden @ {w} W — de laadtoestand ({soc}%) is onder de ondergrens ({floor}%) gezakt: direct bijladen tot {target}%",
         "manual_charge_full": "Idle — batterij al vol (handmatig laden)",
         "manual_discharge": "Ontladen @ {w} W — handmatig, vol vermogen",
         "manual_discharge_empty": "Idle — batterij al leeg (handmatig ontladen)",
@@ -61,6 +62,7 @@ M: dict[str, dict[str, str]] = {
     },
     "en": {
         "manual_charge": "Charging @ {w} W — manual, full power",
+        "floor_recover": "Charging @ {w} W — the state of charge ({soc}%) dropped below the minimum ({floor}%): recharging right away to {target}%",
         "manual_charge_full": "Idle — battery already full (manual charge)",
         "manual_discharge": "Discharging @ {w} W — manual, full power",
         "manual_discharge_empty": "Idle — battery already empty (manual discharge)",

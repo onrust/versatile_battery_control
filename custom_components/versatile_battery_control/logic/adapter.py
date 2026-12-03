@@ -24,6 +24,7 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("off", "off"),
     ("fixed_charge", "charge_cheapest"),
     ("fixed_charge", "manual_charge"),
+    ("fixed_charge", "floor_recover"),
     ("fixed_discharge", "discharge_best_moment"),
     ("fixed_discharge", "manual_discharge"),
     ("follow_house", "self_use_now"),
