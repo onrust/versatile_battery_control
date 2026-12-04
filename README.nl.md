@@ -173,7 +173,8 @@ Lukt automatisch aanmaken niet, dan toont VBC een melding en schrijft hij de con
 `/config/versatile_battery_control/dashboard.yaml`, om te plakken in een nieuw dashboard (raw-configuratie-editor).
 
 Met een echte batterij tonen het stroomdiagram en de historie altijd wat er echt gebeurt (gemeten batterij- en
-netvermogen, en de gemeten opbrengst), in elke bedrijfsmodus. Wat de planner wil, zie je in het plan, het schema en de
+netvermogen, en de gemeten opbrengst), in elke bedrijfsmodus. Ook de opbrengsttellers en de gemiddelde
+inkoopprijs volgen dan de metingen. Wat de planner wil, zie je in het plan, het schema en de
 reden. Kwartieren die eerder met plannerwaarden zijn opgeslagen, herstelt VBC eenmalig met de recorder-historie; met de
 actie `repair_history` kan dat opnieuw.
 

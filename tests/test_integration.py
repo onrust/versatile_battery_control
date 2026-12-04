@@ -403,6 +403,7 @@ async def test_floor_recover(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     coord = hass.data[DOMAIN][entry.entry_id]
     coord.async_set_setting("min_soc", 10.0)
+    coord.async_set_setting("strategy", "zero_meter")     # planner laadt niet uit het net (klokonafhankelijk)
     soc_ent = "sensor.alphaess_vitapower_battery_state_of_charge"
 
     # 9,6%: onder de ondergrens, maar niet 1% eronder -> niets
@@ -418,7 +419,7 @@ async def test_floor_recover(hass: HomeAssistant) -> None:
     await _tick(hass, 9)
     c = coord.control
     assert coord.floor_recover["active"], coord.floor_recover
-    assert c["mode"] == "soc_control" and c["dispatch_kw"] == -1.0, c
+    assert c["mode"] == "soc_control" and c["dispatch_kw"] == -1.0, (c, coord.outputs["reason"])
     assert "ondergrens" in coord.outputs["reason"] or "minimum" in coord.outputs["reason"]
 
     # 10,4%: nog doorladen (doel is 11%)
@@ -506,4 +507,23 @@ async def test_power_clamp_and_write_error(hass: HomeAssistant) -> None:
     assert coord.settings["operating_mode"] == "control"
     assert sum("niet aansturen" in n for n in notes) == 1, notes
     coord.settings["operating_mode"] = "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_revenue_follows_measurements(hass: HomeAssistant) -> None:
+    """Met een echte batterij tellen geplande-maar-niet-uitgevoerde laadacties niet mee in de opbrengst."""
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    coord.async_set_setting("strategy", "charge_now")     # planner wil laden, batterij staat stil (Advies)
+    hass.states.async_set("sensor.alphaess_vitapower_inverter_power_l1", "0", {"unit_of_measurement": "W"})
+    for i in range(10):
+        await _tick(hass, 3 + 2 * i)
+    o = coord.outputs
+    assert abs(o["revenue_today"] - coord.real["today"]) < 1e-3
+    assert abs(o["revenue_today"]) < 0.01
+    assert o["avg_cost"] <= 0.5
     assert await hass.config_entries.async_unload(entry.entry_id)

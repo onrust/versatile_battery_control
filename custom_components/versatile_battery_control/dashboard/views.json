@@ -944,11 +944,11 @@
                 "show": {
                   "legend_value": false
                 },
-                "data_generator": "// Punt midden in elk uur (net als de staven) = verwachte opbrengst aan het eind van dat uur\nconst r = entity.attributes.reeks || [];\nconst nu = Date.now();\nconst hs = hass.states['sensor.versatile_battery_control_revenue_today'];\nconst huidig = hs ? parseFloat(hs.state) : NaN;\nconst mid = Math.floor(nu / 3600000) * 3600000 + 1800000;\nconst out = r.filter((p) => p[1] !== null && p[0] % 3600000 === 0 && p[0] - 1800000 > mid).map((p) => [p[0] - 1800000, p[1]]);\nif (!isNaN(huidig)) out.unshift([mid, huidig]);\nwindow.__vbP = window.__vbP || {};\nwindow.__vbP.eurV = Promise.resolve(out);\nreturn out;",
+                "data_generator": "// Punt midden in elk uur (net als de staven) = verwachte opbrengst aan het eind van dat uur\nconst r = entity.attributes.reeks || [];\nconst nu = Date.now();\nconst hs = hass.states['sensor.versatile_battery_control_real_revenue_today'];\nconst huidig = hs ? parseFloat(hs.state) : NaN;\nconst mid = Math.floor(nu / 3600000) * 3600000 + 1800000;\nconst out = r.filter((p) => p[1] !== null && p[0] % 3600000 === 0 && p[0] - 1800000 > mid).map((p) => [p[0] - 1800000, p[1]]);\nif (!isNaN(huidig)) out.unshift([mid, huidig]);\nwindow.__vbP = window.__vbP || {};\nwindow.__vbP.eurV = Promise.resolve(out);\nreturn out;",
                 "extend_to": false
               },
               {
-                "entity": "sensor.versatile_battery_control_revenue_today",
+                "entity": "sensor.versatile_battery_control_real_revenue_today",
                 "name": "Opbrengst gerealiseerd",
                 "type": "line",
                 "yaxis_id": "eur",
@@ -960,7 +960,7 @@
                 "show": {
                   "legend_value": false
                 },
-                "data_generator": "// Punt midden in elk uur (net als de staven) = gerealiseerde opbrengst aan het eind van dat uur (of nu)\nconst id = 'sensor.versatile_battery_control_revenue_today';\nconst d0 = new Date(); d0.setHours(0,0,0,0);\nconst nu = Date.now();\nwindow.__vbP = window.__vbP || {};\nconst __p = hass.callWS({type: 'history/history_during_period', start_time: d0.toISOString(), end_time: new Date(nu).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: false}).then((res) => {\n  const pts = (res[id] || []).map((x) => [typeof x.lu === 'number' ? x.lu * 1000 : new Date(x.last_updated || x.last_changed).getTime(), parseFloat(x.s !== undefined ? x.s : x.state)]).filter((p) => !isNaN(p[1])).sort((a, b) => a[0] - b[0]);\n  const huidig = hass.states[id] ? parseFloat(hass.states[id].state) : NaN;\n  const out = [];\n  let i = 0, laatste = null;\n  for (let h = d0.getTime(); h < nu; h += 3600000) {\n    const eind = Math.min(h + 3600000, nu);\n    while (i < pts.length && pts[i][0] <= eind) { laatste = pts[i][1]; i++; }\n    let v = laatste;\n    if (h + 3600000 > nu && !isNaN(huidig)) v = huidig;\n    if (v !== null) out.push([h + 1800000, v]);\n  }\n  return out;\n}).catch(() => []);\nwindow.__vbP.eurR = __p;\nreturn __p;",
+                "data_generator": "// Punt midden in elk uur (net als de staven) = gerealiseerde opbrengst aan het eind van dat uur (of nu)\nconst id = 'sensor.versatile_battery_control_real_revenue_today';\nconst d0 = new Date(); d0.setHours(0,0,0,0);\nconst nu = Date.now();\nwindow.__vbP = window.__vbP || {};\nconst __p = hass.callWS({type: 'history/history_during_period', start_time: d0.toISOString(), end_time: new Date(nu).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: false}).then((res) => {\n  const pts = (res[id] || []).map((x) => [typeof x.lu === 'number' ? x.lu * 1000 : new Date(x.last_updated || x.last_changed).getTime(), parseFloat(x.s !== undefined ? x.s : x.state)]).filter((p) => !isNaN(p[1])).sort((a, b) => a[0] - b[0]);\n  const huidig = hass.states[id] ? parseFloat(hass.states[id].state) : NaN;\n  const out = [];\n  let i = 0, laatste = null;\n  for (let h = d0.getTime(); h < nu; h += 3600000) {\n    const eind = Math.min(h + 3600000, nu);\n    while (i < pts.length && pts[i][0] <= eind) { laatste = pts[i][1]; i++; }\n    let v = laatste;\n    if (h + 3600000 > nu && !isNaN(huidig)) v = huidig;\n    if (v !== null) out.push([h + 1800000, v]);\n  }\n  return out;\n}).catch(() => []);\nwindow.__vbP.eurR = __p;\nreturn __p;",
                 "extend_to": false
               },
               {

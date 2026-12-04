@@ -5,6 +5,7 @@ import asyncio
 import logging
 import os
 import time
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -107,7 +108,8 @@ class VersatileBatteryCoordinator:
         self.dashboard_done = False
         self.floor_recover = {"active": False, "below_since": None}
         self.store_bonus = 0.0     # €/kWh: zon eerder opslaan als morgen onbekend en donker is
-        self.real = {"today": 0.0, "total": 0.0, "day": None}   # gemeten opbrengst van de echte batterij
+        # gemeten opbrengst en gemiddelde inkoopprijs van de echte batterij
+        self.real = {"today": 0.0, "total": 0.0, "day": None, "avgcost": None}
 
         # rekenstaat
         self.engine_state = EngineState()
@@ -432,6 +434,9 @@ class VersatileBatteryCoordinator:
             st.soc = self._soc_kwh()             # altijd rekenen vanaf de gemeten SoC
             meas_net = _power_w(self._state(CONF_GRID_IMPORT)) - _power_w(self._state(CONF_GRID_EXPORT))
             net = meas_net + b["power_w"]        # netvermogen zónder de echte batterij
+            real = self._real_battery()
+            if real:
+                self._real_sync(st, now_ms)      # opbrengst en inkoopprijs volgen de metingen, niet de simulatie
             inp = Inputs(
                 now_ms=now_ms,
                 strategy=self.settings["strategy"],
@@ -464,6 +469,11 @@ class VersatileBatteryCoordinator:
             )
             self.outputs = await self.hass.async_add_executor_job(engine_tick, inp, st)
             self._real_revenue_tick(now_ms, meas_net, net)
+            if real:
+                self._real_sync(st, now_ms)
+                self.outputs.update(revenue_today=round(self.real["today"], 3),
+                                    revenue_total=round(self.real["total"], 3),
+                                    avg_cost=round(st.avgcost or 0.0, 3))
             self._control_tick(now_ms, meas_net)
             await self._archive_tick(now_ms, inp)
             self._notify()
@@ -478,6 +488,20 @@ class VersatileBatteryCoordinator:
         self.hass.async_create_task(self.hass.services.async_call(
             "persistent_notification", "create",
             {"title": "Versatile Battery Control", "message": text, "notification_id": f"{DOMAIN}_{self.entry.entry_id}"}))
+
+    def _real_battery(self) -> bool:
+        return bool(self.cfg.get(CONF_BATT_POWER)) and bool(self.batt.get("power_ok"))
+
+    def _real_sync(self, st, now_ms: int) -> None:
+        """Met een echte batterij volgen de opbrengsttellers en de gemiddelde inkoopprijs de metingen. De engine
+        rekent per tick met een aangenomen laad-/ontlaadvermogen; omdat de SoC elke tick weer de gemeten SoC is, zou
+        zijn eigen opbrengst geplande-maar-niet-uitgevoerde laadacties toch meetellen."""
+        day = arch.day_of(now_ms)
+        if self.real.get("day") != day:
+            self.real["day"], self.real["today"] = day, 0.0
+        if self.real.get("avgcost") is None:
+            self.real["avgcost"] = min(float(st.avgcost or 0.0), self._current_price())
+        st.today, st.total, st.avgcost = self.real["today"], self.real["total"], self.real["avgcost"]
 
     def _real_revenue_tick(self, now_ms: int, meas_net: float, net_without: float) -> None:
         """Gemeten opbrengst van de echte batterij: kosten zonder batterij min kosten met batterij.
@@ -496,6 +520,19 @@ class VersatileBatteryCoordinator:
             self.real["day"], self.real["today"] = day, 0.0
         self.real["today"] += delta
         self.real["total"] += delta
+        # gemiddelde inkoopprijs per bruikbare kWh, uit het gemeten laden (net: importprijs, zon: terugleverprijs)
+        avg = self.real.get("avgcost")
+        if avg is not None:
+            floor_kwh = self.settings["capacity"] * self._floor_pct() / 100
+            usable = max(0.0, self._soc_kwh() - floor_kwh)
+            p = float(self.batt.get("power_w") or 0.0)
+            if p < -30:
+                e = -p / 1000 * dt_h
+                stored = e * math.sqrt(self.settings["rte"] / 100)
+                pc = price if meas_net > 0 else exp_price
+                self.real["avgcost"] = (usable * avg + e * pc) / max(usable + stored, 1e-6)
+            elif usable <= 0.0001:
+                self.real["avgcost"] = 0.0
 
     def _floor_recover_tick(self, now_ms: int) -> None:
         """Is de SoC (door rustverbruik of een BMS-correctie) onder de ondergrens gezakt, dan direct bijladen,

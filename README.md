@@ -173,7 +173,8 @@ If automatic creation is not possible, VBC shows a notification and writes the c
 `/config/versatile_battery_control/dashboard.yaml`, to paste into a new dashboard (raw configuration editor).
 
 With a real battery the power flow diagram and the history always show what really happens (measured battery and grid
-power, and the measured revenue), in every operating mode. What the planner wants is shown in the plan, the schedule and
+power, and the measured revenue), in every operating mode. The revenue counters and the average
+purchase price then follow the measurements too. What the planner wants is shown in the plan, the schedule and
 the reason. Quarters stored earlier with planner values are repaired once from the recorder history; the action
 `repair_history` runs this again.
 
