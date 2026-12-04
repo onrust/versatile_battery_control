@@ -131,6 +131,9 @@ class VersatileBatteryCoordinator:
         self.view_date: str | None = None      # None = vandaag volgen
         self.view_time: str | None = None      # None = huidig kwartier volgen (HH:MM)
         self._imported = False
+        self._acc_src: str | None = None
+        self._repaired = False
+        self._write_err_notified: str | None = None
         self._day_cache: tuple | None = None
         self._arch_save_unsub: CALLBACK_TYPE | None = None
 
@@ -166,6 +169,7 @@ class VersatileBatteryCoordinator:
         self.view_date = data.get("view_date")
         self.view_time = data.get("view_time")
         self._imported = data.get("imported") == 3
+        self._repaired = data.get("repaired") == 1
         if data.get("acc"):
             try:
                 self.acc = arch.QuarterAcc.from_dict(data["acc"])
@@ -196,6 +200,8 @@ class VersatileBatteryCoordinator:
         await self.async_replan()
         if not self._imported:
             await self.async_import_history(10)
+        if not self._repaired and self.cfg.get(CONF_BATT_POWER):
+            await self.async_repair_history(10)
 
     async def async_shutdown(self) -> None:
         if self.settings["operating_mode"] == "control":
@@ -294,6 +300,7 @@ class VersatileBatteryCoordinator:
             "view_date": self.view_date,
             "view_time": self.view_time,
             "imported": 3 if self._imported else 0,
+            "repaired": 1 if self._repaired else 0,
             "acc": self.acc.to_dict() if self.acc else None,
             "real": self.real,
             "dashboard_done": self.dashboard_done,
@@ -391,6 +398,16 @@ class VersatileBatteryCoordinator:
         """Effectieve ondergrens: de hoogste van de eigen minimum-SoC en de ontlaad-cutoff van de batterij."""
         return max(float(self.settings["min_soc"]), float(self.batt.get("cutoff_pct") or 0.0))
 
+    def _max_kw(self) -> float:
+        """Maximaal vermogen voor plan en sturing: de instelling, maar nooit meer dan Dispatch Power toestaat
+        (bij AlphaESS bepaald door Inverter AC Limit). Zonder sturing-entiteit: alleen de instelling."""
+        m = float(self.settings["max_power"])
+        if self.cfg.get(CONF_DISPATCH_POWER):
+            lo, hi = self.controller._power_range()
+            if hi < 1e8:
+                m = min(m, hi, -lo)
+        return max(0.1, m)
+
     def _soc_kwh(self) -> float:
         pct = self.batt.get("soc_pct")
         if pct is not None:
@@ -432,7 +449,7 @@ class VersatileBatteryCoordinator:
                 profile=self.profile,
                 cap_kwh=self.settings["capacity"],
                 min_soc_pct=self._floor_pct(),
-                max_kw=self.settings["max_power"],
+                max_kw=self._max_kw(),
                 depreciation_per_cycle=self.settings["depreciation"] / 100,
                 ha_soc=st.soc if st.soc is not None else (r.get("soc") or 0.0),
                 ha_total=st.total if st.total is not None else (r.get("total") or 0.0),
@@ -504,19 +521,18 @@ class VersatileBatteryCoordinator:
             fr["below_since"] = None
         if not fr["active"]:
             return
-        w = min(FLOOR_CHARGE_W, self.settings["max_power"] * 1000)
+        w = min(FLOOR_CHARGE_W, self._max_kw() * 1000)
         if float(out.get("power_w") or 0) < w:
             lang = "nl" if str(self.hass.config.language).lower().startswith("nl") else "en"
             out["power_w"] = w
             out["reason"] = msg(lang, "floor_recover", w=int(w), soc=f"{soc:g}", floor=f"{floor:g}", target=f"{target:g}")
 
     def _measured_flow(self, meas_net: float) -> None:
-        """In de stand Sturen tonen de stroomsensoren (laden/ontladen, effectieve afname/teruglevering) wat er echt
-        gebeurt: gemeten batterijvermogen en gemeten netvermogen. Zo kloppen het diagram en het archief ook als de
-        begrenzer, het bijladen naar de ondergrens of de eigen regeling van de batterij afwijkt van de planner.
-        In Advies en Uit blijven het de plannerwaarden."""
+        """Met een echte batterij tonen de stroomsensoren (laden/ontladen, effectieve afname/teruglevering) en de historie
+        altijd wat er echt gebeurt: gemeten batterijvermogen en gemeten netvermogen, in elke bedrijfsmodus. Wat de
+        planner wil, staat in het plan, het schema en de reden. Zonder (werkend) batterijvermogen: de plannerwaarden."""
         out, b = self.outputs, self.batt
-        if self.settings["operating_mode"] != "control" or not b.get("power_ok"):
+        if not self.cfg.get(CONF_BATT_POWER) or not b.get("power_ok"):
             out["flow_source"] = "plan"
             return
         p = float(b.get("power_w") or 0.0)          # positief = ontladen
@@ -552,6 +568,12 @@ class VersatileBatteryCoordinator:
                                   "De batterij werkt weer op zijn eigen regeling.")
             else:
                 self.hass.async_create_task(self.controller.apply(cmd, now_ms))
+                err = self.controller.write_error
+                if err and err != self._write_err_notified:
+                    self._notify_user(f"VBC kon de batterij niet aansturen zoals gepland: {err}. VBC blijft sturen en "
+                                      "probeert het opnieuw; controleer de instellingen (bijv. Maximaal vermogen en "
+                                      "Inverter AC Limit van de AlphaESS-integratie).")
+                self._write_err_notified = err
         self._measured_flow(meas_net)
         nl = str(self.hass.config.language).lower().startswith("nl")
         if cmd["mode"] == ad.NONE:
@@ -602,7 +624,14 @@ class VersatileBatteryCoordinator:
         dt = (now_ms - self._last_arch_ms) / 1000 if self._last_arch_ms else 0.0
         self._last_arch_ms = now_ms
         solar = inp.solar_w if inp.solar_w == inp.solar_w else None
-        self.acc.add(dt, self.outputs, solar, inp.wallconnector_kw * 1000)
+        out = self.outputs
+        src = out.get("flow_source", "plan")
+        if src == "measured":                      # gemeten opbrengst van de echte batterij in de historie
+            out = {**out, "revenue_total": self.real["total"]}
+        if src != self._acc_src:
+            self.acc.last_total = None             # andere opbrengstbron: geen sprong in het kwartier
+            self._acc_src = src
+        self.acc.add(dt, out, solar, inp.wallconnector_kw * 1000)
 
     async def _finalize_acc(self) -> None:
         acc, self.acc = self.acc, None
@@ -745,6 +774,77 @@ class VersatileBatteryCoordinator:
         _LOGGER.info("Historie ingeladen: %s kwartieren", added)
         return added
 
+    async def async_repair_history(self, days: int = 10) -> int:
+        """Herstel de historie met metingen: laden/ontladen/afname/teruglevering/opbrengst per kwartier opnieuw
+        uitrekenen uit de recorder-historie van het batterijvermogen en de netmeter. Nodig voor kwartieren die
+        (vóór v0.3.3, of in Advies) met plannerwaarden zijn opgeslagen."""
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.history import get_significant_states
+
+        if not self.cfg.get(CONF_BATT_POWER):
+            return 0
+        days = max(1, min(int(days), 60))
+        invert = bool(self.cfg.get(CONF_BATT_POWER_INVERT))
+        ids = {"batt": self.cfg[CONF_BATT_POWER], "imp": self.cfg.get(CONF_GRID_IMPORT), "exp": self.cfg.get(CONF_GRID_EXPORT)}
+        ids = {k: v for k, v in ids.items() if v}
+        now_ms = int(time.time() * 1000)
+        end_total = arch.quarter_start(now_ms)               # het lopende kwartier niet aanraken
+        day0 = datetime.fromtimestamp(now_ms / 1000, AMS).replace(hour=0, minute=0, second=0, microsecond=0)
+        fixed = 0
+        for d in range(days, -1, -1):
+            start_dt = day0 - timedelta(days=d)
+            t0 = int(start_dt.timestamp() * 1000)
+            t1 = min(int((start_dt + timedelta(days=1)).timestamp() * 1000), end_total)
+            if t1 <= t0:
+                continue
+            day = arch.day_of(t0)
+            await self.archive.async_load_day(day)
+            rows = [r for r in self.archive.rows_for_day(day) if r[0] + arch.QUARTER_MS <= end_total]
+            if not rows:
+                continue
+            start = datetime.fromtimestamp((t0 - arch.STALE_MS) / 1000, timezone.utc)
+            end = datetime.fromtimestamp(t1 / 1000, timezone.utc)
+            try:
+                res = await get_instance(self.hass).async_add_executor_job(
+                    lambda: get_significant_states(self.hass, start, end, list(ids.values()), include_start_time_state=True,
+                                                   significant_changes_only=False, no_attributes=False))
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Historie ophalen voor herstel mislukt")
+                return fixed
+            series: dict[str, list] = {}
+            for key, eid in ids.items():
+                pts = []
+                for st in res.get(eid, []):
+                    w = _power_w(st, float("nan"))
+                    if w != w or not st.last_updated:
+                        continue
+                    pts.append((int(st.last_updated.timestamp() * 1000), -w if (key == "batt" and invert) else w))
+                series[key] = sorted(pts)
+            imp = series.get("imp", [])
+            if "exp" in series:                        # netvermogen = afname - teruglevering op elk meetmoment
+                net = []
+                ti = te = 0
+                vi = ve = 0.0
+                for t in sorted({t for t, _ in imp} | {t for t, _ in series["exp"]}):
+                    while ti < len(imp) and imp[ti][0] <= t:
+                        vi = imp[ti][1]; ti += 1
+                    while te < len(series["exp"]) and series["exp"][te][0] <= t:
+                        ve = series["exp"][te][1]; te += 1
+                    net.append((t, vi - ve))
+            else:
+                net = imp
+            new = await self.hass.async_add_executor_job(
+                arch.repair_rows, rows, series.get("batt", []), net, float(self.settings["feed_in_discount"]))
+            if new:
+                fixed += await self.archive.async_add_rows(new, overwrite=True)
+        self._repaired = True
+        self._day_cache = None
+        await self.archive.async_save()
+        self._request_save(2, urgent=True)
+        self._notify()
+        _LOGGER.info("Historie hersteld met metingen: %s kwartieren", fixed)
+        return fixed
+
     # ------------------------------------------------------------------ periodieke taken
     async def _async_quarter(self, _now: datetime) -> None:
         await self.async_replan()
@@ -837,7 +937,7 @@ class VersatileBatteryCoordinator:
         profile_fn = make_consumption_fn(self.profile, self.profile_info.get("fallback_w", 400.0))
         self.store_bonus = self._store_bonus(tomorrow_valid, profile_fn, now_ms)
         params = Params(
-            capacity_kwh=self.settings["capacity"], min_soc_pct=self._floor_pct(), max_power_kw=self.settings["max_power"],
+            capacity_kwh=self.settings["capacity"], min_soc_pct=self._floor_pct(), max_power_kw=self._max_kw(),
             wear_per_kwh=self._wear_per_kwh(), feed_in_discount=self.settings["feed_in_discount"],
             min_margin=self.settings["min_margin"],
             start_soc=self._soc_kwh(), rte=self.settings["rte"] / 100,
@@ -865,7 +965,7 @@ class VersatileBatteryCoordinator:
             max_margin=self.settings["max_margin"],
             soc_kwh=self._soc_kwh(),
             realised_today=st.today if st.today is not None else (self.restored.get("today") or 0.0),
-            cap_kwh=self.settings["capacity"], max_power_w=self.settings["max_power"] * 1000,
+            cap_kwh=self.settings["capacity"], max_power_w=self._max_kw() * 1000,
             wear_per_kwh=self._wear_per_kwh(), profile=self.profile,
             base_load_fallback_w=self.profile_info.get("fallback_w", 400.0), solar_map=self.solar_corr,
             solar_factor=self._solar_factor(), blocks=blocks, tomorrow_valid=tomorrow_valid, min_soc_pct=self._floor_pct(),

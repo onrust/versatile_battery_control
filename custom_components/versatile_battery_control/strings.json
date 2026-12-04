@@ -302,6 +302,16 @@
         }
       }
     },
+    "repair_history": {
+      "name": "Repair history from measurements",
+      "description": "Recalculates charging, discharging, grid import/export and revenue per quarter from the recorder history of the battery power and the grid meter.",
+      "fields": {
+        "days": {
+          "name": "Number of days",
+          "description": "1-60"
+        }
+      }
+    },
     "generate_dashboard": {
       "name": "Generate dashboard",
       "description": "Builds the ready-made dashboard with your own entities and creates it in the sidebar right away (or updates it). Also writes it to /config/versatile_battery_control/dashboard.yaml.",

@@ -255,3 +255,63 @@ def solar_invalid(row: list) -> bool:
 def needs_repair(row: list) -> bool:
     """Rij die uit de recorder opnieuw opgebouwd moet worden: foute zon of nog geen autokolom."""
     return solar_invalid(row) or len(row) <= IDX["ev"]
+
+
+# ---------------------------------------------------------------- herstel uit metingen
+STEP_MS = 5_000
+STALE_MS = 15 * 60_000          # een meting ouder dan dit telt niet meer
+
+
+def _step_values(points: list[tuple[int, float]], a: int, b: int, step: int = STEP_MS) -> list[Optional[float]]:
+    """Waarde van een stapfunctie (laatst bekende meting) op a, a+step, ... < b; None als er geen recente meting is."""
+    out: list[Optional[float]] = []
+    i, n = 0, len(points)
+    t = a
+    last: Optional[tuple[int, float]] = None
+    while t < b:
+        while i < n and points[i][0] <= t:
+            last = points[i]
+            i += 1
+        out.append(last[1] if last is not None and t - last[0] <= STALE_MS else None)
+        t += step
+    return out
+
+
+def repair_rows(rows: list[list], batt: list[tuple[int, float]], net: list[tuple[int, float]],
+                feed_in_discount: float) -> list[list]:
+    """Reken laden/ontladen/afname/teruglevering/opbrengst van archiefrijen opnieuw uit met gemeten reeksen.
+    batt: AC-vermogen van de batterij in W (> 0 = ontladen); net: gemeten netvermogen in W (> 0 = afname).
+    Prijs, plan, SoC, huis, zon, auto en reden blijven staan. Rijen zonder voldoende meetdata worden overgeslagen.
+    Opbrengst = kosten van het net zonder batterij min kosten met batterij."""
+    out: list[list] = []
+    k = STEP_MS / 1000 / 3.6e6                       # W * stap (s) -> kWh
+    for r in rows:
+        a = int(r[0])
+        b = a + QUARTER_MS
+        bp, np_ = _step_values(batt, a, b), _step_values(net, a, b)
+        ok = [(p, n) for p, n in zip(bp, np_) if p is not None and n is not None]
+        if len(ok) < 0.8 * len(bp):
+            continue
+        scale = len(bp) / len(ok)                    # kleine gaten opvullen met het gemiddelde
+        price = r[IDX["price"]] or 0.0
+        exp_price = price - feed_in_discount
+        cost = lambda x: price * max(0.0, x) - exp_price * max(0.0, -x)
+        ch = di = imp = exp = rev = 0.0
+        for p, n in ok:
+            ch += max(0.0, -p)
+            di += max(0.0, p)
+            imp += max(0.0, n)
+            exp += max(0.0, -n)
+            rev += cost(n + p) - cost(n)
+        ch, di, imp, exp = (x * k * scale for x in (ch, di, imp, exp))
+        rev *= k * scale
+        house, solar = val(r, "house") or 0.0, val(r, "solar") or 0.0
+        chz = min(ch, max(0.0, solar - house))
+        dng = min(di, exp)
+        nr = list(r) + [None] * (len(COLS) - len(r))
+        nr[IDX["charge"]], nr[IDX["discharge"]] = _r(ch), _r(di)
+        nr[IDX["imp"]], nr[IDX["exp"]], nr[IDX["rev"]] = _r(imp), _r(exp), _r(rev, 5)
+        nr[IDX["charge_solar"]], nr[IDX["discharge_grid"]] = _r(chz), _r(dng)
+        nr[IDX["kind"]] = classify(ch, di, chz, dng)
+        out.append(nr)
+    return out

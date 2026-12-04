@@ -440,7 +440,7 @@ async def test_floor_recover(hass: HomeAssistant) -> None:
 
 
 async def test_measured_flow_in_control(hass: HomeAssistant) -> None:
-    """Sturen: het stroomdiagram toont het gemeten batterij- en netvermogen; Advies: de plannerwaarden."""
+    """Met een echte batterij tonen stroomdiagram en historie altijd het gemeten batterij- en netvermogen."""
     _set_states(hass)
     entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **CTRL_ENT, **BATTERY}, unique_id=DOMAIN)
     entry.add_to_hass(hass)
@@ -455,8 +455,8 @@ async def test_measured_flow_in_control(hass: HomeAssistant) -> None:
 
     coord.settings["operating_mode"] = "advice"
     await _tick(hass, 3)
-    assert coord.outputs["flow_source"] == "plan"
-    assert coord.outputs["charge_w"] == 0
+    assert coord.outputs["flow_source"] == "measured"
+    assert coord.outputs["charge_w"] == 1000
 
     coord.settings["operating_mode"] = "control"
     coord._measured_flow(1454.0)
@@ -467,5 +467,43 @@ async def test_measured_flow_in_control(hass: HomeAssistant) -> None:
     coord.batt["power_w"] = 800.0
     coord._measured_flow(-300.0)
     assert (o["charge_w"], o["discharge_w"], o["effective_import_w"], o["effective_export_w"]) == (0, 800, 0, 300)
+    coord.settings["operating_mode"] = "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_power_clamp_and_write_error(hass: HomeAssistant) -> None:
+    """Vermogen boven het bereik van Dispatch Power wordt begrensd; een schrijffout stopt het sturen niet."""
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **CTRL_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    log = _fake_alphaess(hass)
+    notes: list = []
+    hass.services.async_register("persistent_notification", "create", lambda call: notes.append(call.data["message"]))
+    pw = CTRL_ENT["dispatch_power"]
+    hass.states.async_set(pw, "0", {"min": -2.0, "max": 2.0})
+    assert coord._max_kw() == 2.0                     # instelling 2.5, bereik 2.0
+    coord.async_set_setting("strategy", "charge_now")
+    coord.async_set_setting("operating_mode", "control")
+    await _tick(hass, 3)
+    assert float(hass.states.get(pw).state) == -2.0, log
+    assert coord.controller.write_error is None
+
+    # schrijffout op het vermogen: watchdog wordt wel ververst, sturen blijft aan, één melding
+    async def _boom(call):
+        raise ValueError("Value out of range")
+    hass.services.async_register("number", "set_value", _boom)
+    coord.controller.sent_kw = None
+    coord.controller.last_refresh_ms = 0
+    await _tick(hass, 6)
+    await _tick(hass, 9)
+    assert coord.controller.write_error and "range" in coord.controller.write_error
+    coord.controller.last_write_ms -= 200_000
+    coord.controller.last_check_ms = 0
+    await _tick(hass, 12)
+    assert coord.settings["operating_mode"] == "control"
+    assert sum("niet aansturen" in n for n in notes) == 1, notes
     coord.settings["operating_mode"] = "off"
     assert await hass.config_entries.async_unload(entry.entry_id)

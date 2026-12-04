@@ -151,6 +151,9 @@ Dispatch-modus 1 en 19 worden **nooit** gebruikt: op de VitaPower lieten die de 
 * **Bewaking**: wordt er een andere Dispatch-modus dan 2 actief, wijzigt iemand de modus of zet iemand de Dispatch uit,
   of doet de batterij iets anders dan VBC heeft ingesteld (bijvoorbeeld omdat de app ook stuurt), dan stopt VBC: hij drukt
   op Dispatch Reset, schakelt naar **Advies** en toont een melding. Hij vecht nooit terug.
+* **Vermogensbereik**: VBC blijft binnen het bereik van Dispatch Power (bij AlphaESS bepaald door *Inverter AC Limit* van de
+  integratie), ook als *Maximaal vermogen* hoger staat. Mislukt een schrijfactie toch, dan meldt VBC de fout één keer en
+  blijft hij sturen; de looptijd wordt altijd eerst vernieuwd, zodat de Dispatch niet ongemerkt afloopt.
 * **Ondergrens**: VBC gebruikt de hoogste van zijn eigen minimum-SoC en de ontlaad-cutoff die hij uit de batterij leest. Zakt
   de laadtoestand toch 3 minuten lang minstens 1% daaronder (door rustverbruik of een SoC-correctie van de BMS), dan laadt VBC
   direct bij met 1 kW, ongeacht de prijs, tot de ondergrens + 1%.
@@ -169,9 +172,10 @@ entiteiten. Met de actie `versatile_battery_control.generate_dashboard` kun je h
 Lukt automatisch aanmaken niet, dan toont VBC een melding en schrijft hij de configuratie naar
 `/config/versatile_battery_control/dashboard.yaml`, om te plakken in een nieuw dashboard (raw-configuratie-editor).
 
-In de stand **Sturen** tonen het stroomdiagram en de historie wat er echt gebeurt (gemeten batterij- en netvermogen),
-ook als de fasebegrenzer, het bijladen naar de ondergrens of de eigen regeling van de batterij afwijkt van het plan.
-In **Advies** tonen ze de plannerwaarden.
+Met een echte batterij tonen het stroomdiagram en de historie altijd wat er echt gebeurt (gemeten batterij- en
+netvermogen, en de gemeten opbrengst), in elke bedrijfsmodus. Wat de planner wil, zie je in het plan, het schema en de
+reden. Kwartieren die eerder met plannerwaarden zijn opgeslagen, herstelt VBC eenmalig met de recorder-historie; met de
+actie `repair_history` kan dat opnieuw.
 
 <p align="center">
   <img src="assets/screenshots/dashboard-forecast.png" width="900" alt="Voorspelling: verwachte zonne-opbrengst per uur voor vandaag en morgen">
@@ -202,6 +206,7 @@ De belangrijkste:
 | Actie | Wat het doet |
 |---|---|
 | `versatile_battery_control.generate_dashboard` | dashboard aanmaken of bijwerken (`create`, `url_path`, `title`) en de configuratie teruggeven |
+| `versatile_battery_control.repair_history` | historie per kwartier opnieuw uitrekenen met de gemeten batterij- en netwaarden (`days`) |
 | `versatile_battery_control.set_state` | de opbrengsttellers of de gemiddelde inkoopprijs van de opgeslagen energie zetten |
 
 ## Steun het project

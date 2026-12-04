@@ -214,3 +214,38 @@ async def test_generate_dashboard_service(hass: HomeAssistant) -> None:
     f = hass.config.path("versatile_battery_control", "dashboard.yaml")
     assert os.path.exists(f) and os.path.getsize(f) > 10000
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_repair_history_from_measurements(hass: HomeAssistant, monkeypatch) -> None:
+    """Kwartieren met plannerwaarden (laden 3,4 kW) worden hersteld met de gemeten waarden (batterij stil)."""
+    from types import SimpleNamespace
+    from tests.test_integration import BATT_ENT
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    now = arch.quarter_start(int(datetime.now(AMS).timestamp() * 1000))
+    t = now - 2 * arch.QUARTER_MS
+    row = [None] * len(arch.COLS)
+    row[0], row[arch.IDX["price"]], row[arch.IDX["charge"]], row[arch.IDX["imp"]] = t, 0.45, 0.85, 0.95
+    row[arch.IDX["house"]], row[arch.IDX["solar"]], row[arch.IDX["plan"]] = 0.1, 0.0, "L"
+    await coord.archive.async_add_rows([row], overwrite=True)
+
+    def st(v, ms, unit="W"):
+        return SimpleNamespace(state=str(v), attributes={"unit_of_measurement": unit},
+                               last_updated=datetime.fromtimestamp(ms / 1000, AMS))
+
+    def fake(hass_, start, end, ids, **kw):
+        return {BATT_ENT["battery_power"]: [st(15, t - 60_000)],
+                SENSORS["grid_import_power"]: [st(0.4, t - 60_000, "kW")],
+                SENSORS["grid_export_power"]: [st(0, t - 60_000)]}
+
+    monkeypatch.setattr("homeassistant.components.recorder.history.get_significant_states", fake)
+    n = await coord.async_repair_history(1)
+    assert n >= 1 and coord._repaired
+    r = coord.archive.get_row(t)
+    assert r[arch.IDX["charge"]] == 0.0 and abs(r[arch.IDX["imp"]] - 0.1) < 1e-4
+    assert r[arch.IDX["plan"]] == "L"
+    await hass.config_entries.async_unload(entry.entry_id)

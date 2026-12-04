@@ -20,6 +20,13 @@ import_history:
       selector:
         number: {min: 1, max: 60, step: 1, mode: box}
 
+repair_history:
+  fields:
+    days:
+      default: 10
+      selector:
+        number: {min: 1, max: 60, step: 1, mode: box}
+
 generate_dashboard:
   fields:
     create:

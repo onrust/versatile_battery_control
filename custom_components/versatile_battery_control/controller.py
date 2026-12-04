@@ -8,6 +8,9 @@ Watchdog: de looptijd staat op DISPATCH_DURATION_MIN minuten en wordt elke DISPA
 opnieuw gezet (dat herstart de timer). Valt Home Assistant of VBC weg, dan loopt de Dispatch af en
 valt de batterij terug op zijn eigen zelfverbruik.
 
+Een schrijffout (bijv. een waarde buiten het bereik) stopt het sturen niet: VBC meldt de fout en probeert het
+opnieuw; de looptijd wordt altijd eerst ververst. Het vermogen wordt begrensd tot het bereik van Dispatch Power.
+
 Bewaking: wijkt de batterij af van wat VBC heeft gezet (bijv. omdat de app ingrijpt), of staat er een
 andere Dispatch-modus dan 2 aan, dan zet VBC de Dispatch uit, schakelt naar Advies en maakt een melding.
 """
@@ -52,6 +55,8 @@ class DispatchController:
         self.status = ""                         # korte tekst voor de diagnose
         self.writes = 0
         self.external: Optional[str] = None      # door _apply gevonden ingreep van buitenaf
+        self.write_error: Optional[str] = None   # laatste schrijffout (None = laatste schrijfactie gelukt)
+        self.clamped_kw: Optional[float] = None  # gevraagd vermogen buiten het bereik van Dispatch Power
 
     # ------------------------------------------------------------------ hulpjes
     def missing(self) -> list[str]:
@@ -76,8 +81,22 @@ class DispatchController:
             try:
                 await self._apply(cmd, now_ms)
             except Exception as err:  # noqa: BLE001 - de tick mag niet stoppen
-                self.status = f"schrijven mislukt: {err}"
-                _LOGGER.warning("Batterij aansturen mislukt: %s", err)
+                self._failed(err)
+
+    def _failed(self, err: Exception) -> None:
+        if self.write_error is None:
+            _LOGGER.warning("Batterij aansturen mislukt: %s", err)
+        self.write_error = str(err) or type(err).__name__
+        self.status = f"schrijven mislukt: {self.write_error}"
+
+    def _power_range(self) -> tuple[float, float]:
+        """Bereik van Dispatch Power (kW) zoals de AlphaESS-integratie het toestaat (Inverter AC Limit)."""
+        st = self._st(CONF_DISPATCH_POWER)
+        try:
+            lo, hi = float(st.attributes.get("min")), float(st.attributes.get("max"))
+        except (AttributeError, TypeError, ValueError):
+            return -1e9, 1e9
+        return (lo, hi) if lo < hi else (-1e9, 1e9)
 
     async def _apply(self, cmd: dict, now_ms: int) -> None:
         if not self.available():
@@ -89,6 +108,7 @@ class DispatchController:
                 await self._call("switch", "turn_off", CONF_DISPATCH_SWITCH)
                 self.last_write_ms = now_ms
             self.expected, self.sent_kw, self.sent_soc = ad.NATIVE, None, None
+            self.write_error = None
             self.status = "Dispatch uit"
             return
         if cmd["mode"] != ad.SOC_CONTROL:
@@ -98,10 +118,19 @@ class DispatchController:
             # VBC had de Dispatch aan en ververst op tijd; iemand anders heeft hem uitgezet: niet terugvechten
             self.external = "De Dispatch is buiten VBC om uitgezet"
             return
-        kw = float(cmd["dispatch_kw"] or 0.0)
+        want = float(cmd["dispatch_kw"] or 0.0)
+        lo, hi = self._power_range()
+        kw = round(max(lo, min(hi, want)), 1)
+        self.clamped_kw = want if abs(kw - want) >= 0.05 else None
         soc = int(cmd["stop_soc"] if cmd["stop_soc"] is not None else 100)
         soc = max(4, min(100, soc))
         wrote = False
+        error: Optional[Exception] = None
+        # watchdog eerst: een fout verderop mag de lopende Dispatch nooit laten aflopen
+        if sw_on and (now_ms - self.last_refresh_ms) / 1000 >= DISPATCH_REFRESH_SECONDS:
+            await self._call("number", "set_value", CONF_DISPATCH_DURATION, {"value": DISPATCH_DURATION_MIN})
+            self.last_refresh_ms = now_ms
+            wrote = True
         if self._st(CONF_DISPATCH_MODE).state != SOC_CONTROL_OPTION:
             await self._call("select", "select_option", CONF_DISPATCH_MODE, {"option": SOC_CONTROL_OPTION})
             wrote = True
@@ -109,8 +138,11 @@ class DispatchController:
         if self.sent_kw is None or cur_kw is None or abs(cur_kw - kw) >= 0.05:
             smaller = self.sent_kw is not None and abs(kw) < abs(self.sent_kw)
             if not sw_on or smaller or (now_ms - self.last_write_ms) / 1000 >= MIN_WRITE_INTERVAL_SECONDS:
-                await self._call("number", "set_value", CONF_DISPATCH_POWER, {"value": kw})
-                self.sent_kw = kw
+                try:
+                    await self._call("number", "set_value", CONF_DISPATCH_POWER, {"value": kw})
+                    self.sent_kw = kw
+                except Exception as err:  # noqa: BLE001 - de rest van de reeks gaat door
+                    error = err
                 wrote = True
         cur_soc = _f(self._st(CONF_DISPATCH_SOC))
         if cur_soc is None or int(round(cur_soc)) != soc:
@@ -122,16 +154,16 @@ class DispatchController:
             await self._call("switch", "turn_on", CONF_DISPATCH_SWITCH)
             self.last_refresh_ms = now_ms
             wrote = True
-        elif (now_ms - self.last_refresh_ms) / 1000 >= DISPATCH_REFRESH_SECONDS:
-            await self._call("number", "set_value", CONF_DISPATCH_DURATION, {"value": DISPATCH_DURATION_MIN})
-            self.last_refresh_ms = now_ms
-            wrote = True
         if wrote:
             self.last_write_ms = now_ms
         if self.expected != ad.SOC_CONTROL:
             self.mismatch = 0
         self.expected = ad.SOC_CONTROL
-        self.status = f"SoC-control {kw:+.1f} kW, stop {soc}%"
+        if error is not None:
+            self._failed(error)
+            return
+        self.write_error = None
+        self.status = f"SoC-control {kw:+.1f} kW, stop {soc}%" + (f" (begrensd van {want:+.1f})" if self.clamped_kw is not None else "")
 
     async def release(self, emergency: bool = False) -> None:
         """Dispatch uitzetten (bij Uit/Advies, afsluiten of een probleem).
@@ -150,6 +182,7 @@ class DispatchController:
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Dispatch uitzetten mislukt: %s", err)
             self.expected, self.sent_kw, self.sent_soc, self.mismatch, self.external = None, None, None, 0, None
+            self.write_error = None
             self.status = "losgelaten"
 
     # ------------------------------------------------------------------ bewaking
@@ -170,6 +203,10 @@ class DispatchController:
                 and (now_ms - self.last_write_ms) / 1000 > 10:
             return f"Dispatch-modus is gewijzigd naar '{sel.state}'"
         if (now_ms - self.last_write_ms) / 1000 < CONTROL_GRACE_SECONDS or (now_ms - self.last_check_ms) < 30_000:
+            return None
+        if self.write_error is not None:
+            # de afwijking komt van VBC's eigen mislukte schrijfactie, niet van iemand anders: niet stoppen
+            self.mismatch = 0
             return None
         self.last_check_ms = now_ms
         ok = True

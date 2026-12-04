@@ -151,6 +151,9 @@ Dispatch modes 1 and 19 are **never** used: on the VitaPower they made the batte
 * **Monitoring**: if another Dispatch mode than 2 becomes active, if someone changes the mode or switches Dispatch off,
   or if the battery does something else than VBC set (e.g. the app is also controlling it), VBC stops: it presses
   Dispatch Reset, switches to **Advice** and shows a notification. It never fights back.
+* **Power range**: VBC stays within the range of Dispatch Power (for AlphaESS set by the integration's *Inverter AC Limit*),
+  even if *Maximum power* is set higher. If a write still fails, VBC reports the error once and keeps controlling; the
+  duration is always refreshed first, so the Dispatch never silently expires.
 * **Floor**: VBC uses the highest of its own minimum SoC and the discharge cutoff read from the battery. If the state of charge
   still drops at least 1 % below it (standby use, or a SoC correction by the BMS) for 3 minutes, VBC recharges right away
   at 1 kW, regardless of the price, up to the floor + 1 %.
@@ -169,9 +172,10 @@ own entities. You can rebuild or update it at any time with the action `versatil
 If automatic creation is not possible, VBC shows a notification and writes the configuration to
 `/config/versatile_battery_control/dashboard.yaml`, to paste into a new dashboard (raw configuration editor).
 
-In **Control** mode the power flow diagram and the history show what really happens (measured battery and grid power),
-also when the phase limiter, the floor recharge or the battery's own control deviates from the plan. In **Advice** mode
-they show the planner values.
+With a real battery the power flow diagram and the history always show what really happens (measured battery and grid
+power, and the measured revenue), in every operating mode. What the planner wants is shown in the plan, the schedule and
+the reason. Quarters stored earlier with planner values are repaired once from the recorder history; the action
+`repair_history` runs this again.
 
 <p align="center">
   <img src="assets/screenshots/dashboard-forecast.png" width="900" alt="Forecast view: expected solar yield per hour for today and tomorrow">
@@ -202,6 +206,7 @@ The most important ones:
 | Action | What it does |
 |---|---|
 | `versatile_battery_control.generate_dashboard` | create or update the dashboard (`create`, `url_path`, `title`) and return its configuration |
+| `versatile_battery_control.repair_history` | recalculate the history per quarter from the measured battery and grid values (`days`) |
 | `versatile_battery_control.set_state` | set the revenue counters or the average cost of the stored energy |
 
 ## Support the project

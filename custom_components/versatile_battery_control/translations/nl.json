@@ -302,6 +302,16 @@
         }
       }
     },
+    "repair_history": {
+      "name": "Historie herstellen met metingen",
+      "description": "Rekent laden, ontladen, afname, teruglevering en opbrengst per kwartier opnieuw uit met de recorder-historie van het batterijvermogen en de netmeter.",
+      "fields": {
+        "days": {
+          "name": "Aantal dagen",
+          "description": "1-60"
+        }
+      }
+    },
     "generate_dashboard": {
       "name": "Dashboard genereren",
       "description": "Bouwt het kant-en-klare dashboard met je eigen entiteiten en maakt het direct aan in de zijbalk (of werkt het bij). Schrijft het ook naar /config/versatile_battery_control/dashboard.yaml.",

@@ -11,6 +11,7 @@ from .coordinator import VersatileBatteryCoordinator
 
 SERVICE_SET_STATE = "set_state"
 SERVICE_IMPORT_HISTORY = "import_history"
+SERVICE_REPAIR_HISTORY = "repair_history"
 SERVICE_GENERATE_DASHBOARD = "generate_dashboard"
 SET_STATE_SCHEMA = vol.Schema({
     vol.Optional("soc"): vol.Coerce(float),
@@ -54,6 +55,13 @@ def _register_services(hass: HomeAssistant) -> None:
             await coord.async_import_history(call.data.get("days", 10))
 
     hass.services.async_register(DOMAIN, SERVICE_IMPORT_HISTORY, _import_history,
+                                 schema=vol.Schema({vol.Optional("days", default=10): vol.Coerce(int)}))
+
+    async def _repair_history(call: ServiceCall) -> None:
+        for coord in hass.data.get(DOMAIN, {}).values():
+            await coord.async_repair_history(call.data.get("days", 10))
+
+    hass.services.async_register(DOMAIN, SERVICE_REPAIR_HISTORY, _repair_history,
                                  schema=vol.Schema({vol.Optional("days", default=10): vol.Coerce(int)}))
 
     async def _generate_dashboard(call: ServiceCall) -> dict:
@@ -137,6 +145,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not hass.data[DOMAIN]:
             hass.services.async_remove(DOMAIN, SERVICE_SET_STATE)
             hass.services.async_remove(DOMAIN, SERVICE_IMPORT_HISTORY)
+            hass.services.async_remove(DOMAIN, SERVICE_REPAIR_HISTORY)
             hass.services.async_remove(DOMAIN, SERVICE_GENERATE_DASHBOARD)
     return ok
 
