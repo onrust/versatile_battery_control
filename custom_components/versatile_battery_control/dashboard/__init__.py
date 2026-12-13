@@ -62,7 +62,7 @@ _MOMENT = ("{% set m = states.@MOMENT@.attributes %}{% if m.gevonden %}**{{ m.da
 
 
 def _series(name, typ, color, js, yaxis=None, **extra) -> dict:
-    s = {"entity": "@DAY@", "name": name, "type": typ, "color": color, "show": {"legend_value": False},
+    s = {"entity": "@DAY@", "name": name, "type": typ, "color": color, "show": {"legend_value": False, "in_header": False},
          "data_generator": _S + "return (entity.attributes.reeks || []).map((r) => " + js + ");"}
     if yaxis:
         s["yaxis_id"] = yaxis
