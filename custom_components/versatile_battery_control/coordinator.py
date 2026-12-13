@@ -934,6 +934,12 @@ class VersatileBatteryCoordinator:
         if not res:
             return
         series = {k: self._changes(res.get(v)) for k, v in sid.items() if v}
+        # batterij-tellers meten aan de DC-kant: omrekenen naar wat er aan de AC-kant (huis/net) in- en uitging
+        ow = math.sqrt(self.settings["rte"] / 100)
+        if cp.BATT_CHARGE in series:
+            series[cp.BATT_CHARGE] = {t: v / ow for t, v in series[cp.BATT_CHARGE].items()}
+        if cp.BATT_DISCHARGE in series:
+            series[cp.BATT_DISCHARGE] = {t: v * ow for t, v in series[cp.BATT_DISCHARGE].items()}
         fallback = self.profile_info.get("fallback_w", 400.0)
         profile, det = await self.hass.async_add_executor_job(
             cp.compute_profile, series, end_ms, weeks, self.settings["profile_weight_last"],

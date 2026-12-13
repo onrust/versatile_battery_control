@@ -9,7 +9,7 @@ from typing import Any
 from homeassistant.util import slugify
 
 from ..const import (
-    CONF_EV_ENERGY, CONF_EV_POWER, CONF_EXPORT_ENERGY, CONF_FORECAST_TODAY, CONF_FORECAST_TOMORROW,
+    CONF_BATT_CHARGE_ENERGY, CONF_BATT_DISCHARGE_ENERGY, CONF_EV_ENERGY, CONF_EV_POWER, CONF_EXPORT_ENERGY, CONF_FORECAST_TODAY, CONF_FORECAST_TOMORROW,
     CONF_IMPORT_ENERGY, CONF_NAME, CONF_NORDPOOL, CONF_SOLAR_ENERGY, CONF_SOLAR_POWER,
 )
 
@@ -17,7 +17,8 @@ MISSING = "sensor.vb_not_configured"
 _TOKENS = {
     "nordpool": CONF_NORDPOOL, "solar_power": CONF_SOLAR_POWER, "solar_energy": CONF_SOLAR_ENERGY,
     "import_energy": CONF_IMPORT_ENERGY, "export_energy": CONF_EXPORT_ENERGY, "ev_energy": CONF_EV_ENERGY,
-    "ev_power": CONF_EV_POWER, "forecast_today": CONF_FORECAST_TODAY, "forecast_tomorrow": CONF_FORECAST_TOMORROW,
+    "ev_power": CONF_EV_POWER, "batt_charge_energy": CONF_BATT_CHARGE_ENERGY,
+    "batt_discharge_energy": CONF_BATT_DISCHARGE_ENERGY, "forecast_today": CONF_FORECAST_TODAY, "forecast_tomorrow": CONF_FORECAST_TOMORROW,
 }
 
 # kleurenblind-vriendelijk (Okabe-Ito)
