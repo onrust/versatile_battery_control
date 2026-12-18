@@ -14,7 +14,7 @@ from .const import (
     CONF_BATT_POWER_INVERT, CONF_BATT_SOC, CONF_DISPATCH_MODE, CONF_DISPATCH_POWER, CONF_DISPATCH_SWITCH,
     CONF_PHASE_CURRENT, CONF_PHASE_VOLTAGE, CONF_DISPATCH_DURATION, CONF_DISPATCH_SOC,
     CONF_DISPATCH_START_SENSOR, CONF_DISPATCH_ACTIVE_SENSOR, CONF_DISPATCH_MODE_SENSOR, CONF_DISPATCH_RESET,
-    CONF_CAPACITY, CONF_DEPRECIATION, CONF_EV_ENERGY, CONF_EV_POWER, CONF_EXPORT_ENERGY,
+    CONF_CAPACITY, CONF_DEPRECIATION, CONF_EMHASS_BATT, CONF_EMHASS_GRID, CONF_EV_ENERGY, CONF_EV_POWER, CONF_EXPORT_ENERGY,
     CONF_FEED_IN, CONF_FORECAST_REMAINING, CONF_FORECAST_TODAY, CONF_FORECAST_TOMORROW,
     CONF_GRID_EXPORT, CONF_GRID_IMPORT, CONF_IMPORT_ENERGY, CONF_MAX_POWER, CONF_NAME,
     CONF_NORDPOOL, CONF_PRICE, CONF_SOLAR_ENERGY, CONF_SOLAR_POWER, DEFAULT_NAME, DOMAIN,
@@ -136,5 +136,6 @@ class VersatileBatteryOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
         current = {**suggest_battery_entities(self.hass), **self.config_entry.data, **self.config_entry.options}
-        schema = vol.Schema({**sensors_schema().schema, **battery_entities_schema().schema})
+        schema = vol.Schema({**sensors_schema().schema, **battery_entities_schema().schema,
+                             vol.Optional(CONF_EMHASS_BATT): _sensor(), vol.Optional(CONF_EMHASS_GRID): _sensor()})
         return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, current))

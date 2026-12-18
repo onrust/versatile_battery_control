@@ -23,7 +23,8 @@ from .const import (
     CONF_BATT_CHARGE_ENERGY, CONF_BATT_CUTOFF, CONF_BATT_DISCHARGE_ENERGY, CONF_BATT_POWER, CONF_BATT_POWER_INVERT,
     CONF_BATT_SOC, CONF_DISPATCH_MODE, CONF_DISPATCH_POWER, CONF_DISPATCH_SWITCH, CONF_PHASE_CURRENT, CONF_PHASE_VOLTAGE,
     DEFAULT_OPERATING_MODE, OPERATING_MODES, PHASE_STALE_SECONDS,
-    DEFAULT_EV_POLICY, DEFAULT_STRATEGY, DOMAIN, EV_POLICIES, LEGACY_OPTIONS, NUMBER_SETTINGS, PROFILE_KEYS, REPLAN_DELAY_SECONDS, REPLAN_KEYS, STRATEGIES, TICK_SECONDS,
+    DEFAULT_EV_POLICY, DEFAULT_STRATEGY, DOMAIN, PLAN_SOURCES, DEFAULT_PLAN_SOURCE,
+    CONF_EMHASS_BATT, CONF_EMHASS_GRID, DEFAULT_EMHASS_BATT, DEFAULT_EMHASS_GRID, EMHASS_BATT_ATTR, EMHASS_GRID_ATTR, EV_POLICIES, LEGACY_OPTIONS, NUMBER_SETTINGS, PROFILE_KEYS, REPLAN_DELAY_SECONDS, REPLAN_KEYS, STRATEGIES, TICK_SECONDS,
 )
 from .logic import consumption_profile as cp
 from .logic import forecast as fc
@@ -32,6 +33,7 @@ from .logic import archive as arch
 from .controller import DispatchController
 from .logic import adapter as ad
 from .logic.messages import msg
+from .logic import emhass as em
 from .logic import limiter as lim
 from .logic.engine import Block, Inputs, State as EngineState, engine_tick
 from .logic.planner import AMS, Params, make_consumption_fn, parse_prices, plan_day
@@ -98,6 +100,12 @@ class VersatileBatteryCoordinator:
         self.settings["strategy"] = DEFAULT_STRATEGY
         self.settings["ev_policy"] = DEFAULT_EV_POLICY
         self.settings["operating_mode"] = DEFAULT_OPERATING_MODE
+        self.settings["plan_source"] = DEFAULT_PLAN_SOURCE
+
+        # planbron EMHASS: vertaald plan, versheid en meldingen
+        self.emhass: dict[str, Any] = {"cmds": {}, "sig": None, "updated_ms": None, "fresh": False, "reason": "",
+                                       "active": False, "fallback_notified": False, "schedule": {}}
+        self.schedule_vbc: dict[int, dict] = {}
 
         # echte batterij: laatste metingen, begrenzer en adapter
         self.batt: dict[str, Any] = {}
@@ -160,6 +168,8 @@ class VersatileBatteryCoordinator:
             self.settings["ev_policy"] = DEFAULT_EV_POLICY
         if self.settings["operating_mode"] not in OPERATING_MODES:
             self.settings["operating_mode"] = DEFAULT_OPERATING_MODE
+        if self.settings["plan_source"] not in PLAN_SOURCES:
+            self.settings["plan_source"] = DEFAULT_PLAN_SOURCE
         self.restored = {"soc": data.get("soc"), "total": data.get("total"), "today": data.get("today"), "avgcost": data.get("avgcost")}
         self.day = data.get("day")
         # bestaande installaties (al opgeslagen gegevens zonder deze sleutel) krijgen geen extra dashboard
@@ -437,6 +447,7 @@ class VersatileBatteryCoordinator:
             real = self._real_battery()
             if real:
                 self._real_sync(st, now_ms)      # opbrengst en inkoopprijs volgen de metingen, niet de simulatie
+            self._emhass_tick(now_ms)
             inp = Inputs(
                 now_ms=now_ms,
                 strategy=self.settings["strategy"],
@@ -462,12 +473,14 @@ class VersatileBatteryCoordinator:
                 ha_avgcost=st.avgcost if st.avgcost is not None else (r.get("avgcost") or 0.0),
                 blocks=self._blocks(),
                 schedule=self.schedule,
+                emhass=em.current(self.emhass["cmds"], now_ms) if self.emhass["active"] else None,
                 solar_map=self.solar_corr,
                 solar_factor=self._solar_factor(),
                 rte=self.settings["rte"] / 100,
                 store_bonus=self.store_bonus,
             )
             self.outputs = await self.hass.async_add_executor_job(engine_tick, inp, st)
+            self.outputs["plan_source"] = "emhass" if self.emhass["active"] else "vbc"
             self._real_revenue_tick(now_ms, meas_net, net)
             if real:
                 self._real_sync(st, now_ms)
@@ -484,6 +497,78 @@ class VersatileBatteryCoordinator:
             self._tick_running = False
 
     @callback
+    # ------------------------------------------------------------------ planbron EMHASS
+    def _emhass_read(self) -> tuple[dict[int, dict], int | None, bool]:
+        """Lees en vertaal het EMHASS-plan (alleen opnieuw als de sensoren of de drempel veranderd zijn)."""
+        bid = self.cfg.get(CONF_EMHASS_BATT) or DEFAULT_EMHASS_BATT
+        gid = self.cfg.get(CONF_EMHASS_GRID) or DEFAULT_EMHASS_GRID
+        sb, sg = self.hass.states.get(bid), self.hass.states.get(gid)
+        ok = sb is not None and sb.state not in ("unknown", "unavailable") and \
+            sg is not None and sg.state not in ("unknown", "unavailable")
+        if not ok:
+            return {}, None, False
+        thr = float(self.settings["emhass_threshold"])
+        sig = (sb.last_updated, sg.last_updated, thr)
+        if sig != self.emhass["sig"]:
+            batt = em.parse_forecast(sb.attributes.get(EMHASS_BATT_ATTR[0]), EMHASS_BATT_ATTR[1])
+            grid = em.parse_forecast(sg.attributes.get(EMHASS_GRID_ATTR[0]), EMHASS_GRID_ATTR[1])
+            cmds = em.translate(batt, grid, thr)
+            self.emhass.update(sig=sig, cmds=cmds, schedule=em.to_schedule(cmds),
+                               updated_ms=int(min(sb.last_updated, sg.last_updated).timestamp() * 1000))
+        return self.emhass["cmds"], self.emhass["updated_ms"], True
+
+    def _emhass_tick(self, now_ms: int) -> None:
+        """Bepaal de actieve planbron: EMHASS als die gekozen is en het plan vers is, anders VBC (met melding)."""
+        e = self.emhass
+        chosen = self.settings["plan_source"] == "emhass"
+        if not chosen:
+            if e["active"]:
+                e["active"] = False
+                self.schedule = self.schedule_vbc
+                self._schedule_replan()
+            e.update(fresh=False, reason="", fallback_notified=False)
+            return
+        cmds, upd, avail = self._emhass_read()
+        fresh, reason = em.status(cmds, upd, now_ms, avail)
+        e.update(fresh=fresh, reason=reason)
+        nl = str(self.hass.config.language).lower().startswith("nl")
+        if fresh and not e["active"]:
+            e["active"] = True
+            self.schedule = e["schedule"]
+            if e["fallback_notified"]:
+                self._notify_user("EMHASS-plan is weer actueel: VBC volgt weer het EMHASS-plan." if nl
+                                  else "EMHASS plan is current again: VBC follows the EMHASS plan again.")
+            e["fallback_notified"] = False
+            self._schedule_replan()
+        elif fresh:
+            self.schedule = e["schedule"]
+        elif not fresh:
+            was = e["active"]
+            e["active"] = False
+            self.schedule = self.schedule_vbc
+            if not e["fallback_notified"]:
+                why = {"unavailable": "de EMHASS-sensoren zijn niet beschikbaar" if nl else "the EMHASS sensors are unavailable",
+                       "stale": "het EMHASS-plan is ouder dan 30 minuten" if nl else "the EMHASS plan is older than 30 minutes",
+                       "no_current_quarter": "het EMHASS-plan bevat het huidige kwartier niet" if nl
+                       else "the EMHASS plan does not contain the current quarter"}.get(reason, reason)
+                self._notify_user((f"Planbron EMHASS: {why}. VBC valt terug op zijn eigen planning en gaat automatisch "
+                                   "terug naar EMHASS zodra het plan weer vers is.") if nl else
+                                  (f"Plan source EMHASS: {why}. VBC falls back to its own planning and returns to "
+                                   "EMHASS automatically once the plan is current again."))
+                e["fallback_notified"] = True
+            if was:
+                self._schedule_replan()
+
+    def emhass_status(self) -> dict[str, Any]:
+        e, now_ms = self.emhass, int(time.time() * 1000)
+        cur = em.current(e["cmds"], now_ms) if e["cmds"] else None
+        return {
+            "chosen": self.settings["plan_source"], "active": "emhass" if e["active"] else "vbc",
+            "emhass_fresh": e["fresh"], "fallback_reason": e["reason"] or None,
+            "emhass_age_min": round((now_ms - e["updated_ms"]) / 60000, 1) if e["updated_ms"] else None,
+            "emhass_now": cur,
+        }
+
     def _notify_user(self, text: str) -> None:
         self.hass.async_create_task(self.hass.services.async_call(
             "persistent_notification", "create",
@@ -986,8 +1071,9 @@ class VersatileBatteryCoordinator:
             start_soc=self._soc_kwh(), rte=self.settings["rte"] / 100,
             solar_factor=self._solar_factor(), base_load_w=self.profile_info.get("fallback_w", 400.0))
         result = await self.hass.async_add_executor_job(
-            plan_day, hours, params, now_ms, profile_fn, self.solar_corr, self.schedule)
-        self.schedule = result.schedule
+            plan_day, hours, params, now_ms, profile_fn, self.solar_corr, self.schedule_vbc or self.schedule)
+        self.schedule_vbc = result.schedule
+        self.schedule = self.emhass["schedule"] if self.emhass["active"] else self.schedule_vbc
         self.plan_info = {"plan": result.plan, "solar_surplus_kwh": round(result.solar_surplus_kwh, 2), "blocks": result.n_blocks,
                           "store_bonus": self.store_bonus, "store_bonus_reason": getattr(self, "_bonus_reason", "")}
         # 3. verwachte opbrengst

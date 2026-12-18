@@ -17,6 +17,11 @@ M: dict[str, dict[str, str]] = {
     "nl": {
         "manual_charge": "Laden @ {w} W — handmatig, vol vermogen",
         "floor_recover": "Laden @ {w} W — de laadtoestand ({soc}%) is onder de ondergrens ({floor}%) gezakt: direct bijladen tot {target}%",
+        "emhass_charge": "Laden @ {w} W — volgens het EMHASS-plan (laden van het net)",
+        "emhass_discharge": "Ontladen @ {w} W — volgens het EMHASS-plan (ontladen met teruglevering)",
+        "emhass_self": "Zelfverbruik — volgens het EMHASS-plan volgt de batterij het huis en het zon-overschot (plan {w} W)",
+        "emhass_idle": "Idle — volgens het EMHASS-plan dit kwartier niets doen",
+        "emhass_ev": "Idle — het EMHASS-plan wil ontladen, maar {ev} laadt en mag niet uit de batterij",
         "manual_charge_full": "Idle — batterij al vol (handmatig laden)",
         "manual_discharge": "Ontladen @ {w} W — handmatig, vol vermogen",
         "manual_discharge_empty": "Idle — batterij al leeg (handmatig ontladen)",
@@ -63,6 +68,11 @@ M: dict[str, dict[str, str]] = {
     "en": {
         "manual_charge": "Charging @ {w} W — manual, full power",
         "floor_recover": "Charging @ {w} W — the state of charge ({soc}%) dropped below the minimum ({floor}%): recharging right away to {target}%",
+        "emhass_charge": "Charging @ {w} W — following the EMHASS plan (charging from the grid)",
+        "emhass_discharge": "Discharging @ {w} W — following the EMHASS plan (discharging with feed-in)",
+        "emhass_self": "Self-consumption — following the EMHASS plan the battery follows the house and the solar surplus (plan {w} W)",
+        "emhass_idle": "Idle — following the EMHASS plan, nothing this quarter",
+        "emhass_ev": "Idle — the EMHASS plan wants to discharge, but {ev} is charging and may not use the battery",
         "manual_charge_full": "Idle — battery already full (manual charge)",
         "manual_discharge": "Discharging @ {w} W — manual, full power",
         "manual_discharge_empty": "Idle — battery already empty (manual discharge)",

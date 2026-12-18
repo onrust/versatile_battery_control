@@ -12,7 +12,7 @@ MAX_DT_S = 10.0               # een tick-gat groter dan dit telt niet mee (herst
 
 # Kolommen van een kwartierrij (volgorde = opslagvolgorde)
 COLS = ["t", "price", "charge", "discharge", "house", "solar", "imp", "exp", "rev", "soc",
-        "plan", "kind", "soc_plan", "reason", "charge_solar", "discharge_grid", "ev"]
+        "plan", "kind", "soc_plan", "reason", "charge_solar", "discharge_grid", "ev", "src"]
 IDX = {c: i for i, c in enumerate(COLS)}
 REASON_MAX = 100
 SOLAR_MAX_W = 20000.0         # alles daarbuiten is een foutwaarde van de omvormer (bijv. -536870.9 W)
@@ -65,6 +65,7 @@ class QuarterAcc:
         self.rev = 0.0
         self.soc: Optional[float] = None
         self.reason = ""
+        self.src: Optional[str] = None           # actieve planbron (vbc | emhass), laatste waarde in het kwartier
         self.last_total: Optional[float] = None
         self.seconds = 0.0
 
@@ -95,12 +96,14 @@ class QuarterAcc:
             self.soc = out["soc_kwh"]
         if out.get("reason"):
             self.reason = str(out["reason"])[:REASON_MAX]
+        if out.get("plan_source"):
+            self.src = out["plan_source"]
 
     def to_row(self) -> list:
         kind = classify(self.charge, self.discharge, self.charge_solar, self.discharge_grid)
         return [self.key, _r(self.price, 5), _r(self.charge), _r(self.discharge), _r(self.house), _r(self.solar),
                 _r(self.imp), _r(self.exp), _r(self.rev, 5), _r(self.soc, 3), self.plan, kind, _r(self.soc_plan, 3),
-                self.reason, _r(self.charge_solar), _r(self.discharge_grid), _r(self.ev)]
+                self.reason, _r(self.charge_solar), _r(self.discharge_grid), _r(self.ev), self.src]
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -207,7 +210,7 @@ def day_view(rows: list[list], day: str) -> dict[str, Any]:
         cum += r[IDX["rev"]] or 0.0
         reeks.append([r[0], r[IDX["price"]], r[IDX["charge"]], r[IDX["discharge"]], r[IDX["house"]], r[IDX["solar"]],
                       r[IDX["imp"]], r[IDX["exp"]], round(cum, 4), r[IDX["soc"]], r[IDX["plan"]], r[IDX["kind"]],
-                      r[IDX["soc_plan"]], val(r, "ev")])
+                      r[IDX["soc_plan"]], val(r, "ev"), val(r, "src")])
     totals = {
         "opbrengst": round(s["rev"], 3),
         "geladen_kwh": round(s["charge"], 3),
@@ -227,7 +230,7 @@ def day_view(rows: list[list], day: str) -> dict[str, Any]:
     }
     return {"datum": day, "totalen": totals,
             "kolommen": ["t", "prijs", "geladen", "ontladen", "huis", "zon", "afname", "terug", "opbrengst_cum", "soc",
-                         "plan", "soort", "soc_plan", "auto"],
+                         "plan", "soort", "soc_plan", "auto", "planbron"],
             "reeks": reeks}
 
 

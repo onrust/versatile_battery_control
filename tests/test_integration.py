@@ -527,3 +527,46 @@ async def test_revenue_follows_measurements(hass: HomeAssistant) -> None:
     assert abs(o["revenue_today"]) < 0.01
     assert o["avg_cost"] <= 0.5
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_plan_source_emhass(hass: HomeAssistant) -> None:
+    """Planbron EMHASS: terugval met melding zonder plan, volgen zodra het plan vers is, planbron in de uitvoer."""
+    import time as _t
+    from datetime import datetime as _dt, timezone as _tz
+    _set_states(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**SENSORS, **BATT_ENT, **BATTERY}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    notes: list = []
+    hass.services.async_register("persistent_notification", "create", lambda call: notes.append(call.data["message"]))
+    coord.async_set_setting("strategy", "hybrid")
+    coord.async_set_setting("plan_source", "emhass")
+    await _tick(hass, 3)
+    assert not coord.emhass["active"] and coord.emhass["reason"] == "unavailable"
+    assert sum("EMHASS" in n for n in notes) == 1
+    await _tick(hass, 5)
+    assert sum("EMHASS" in n for n in notes) == 1          # één melding, niet elke tick
+
+    q = int(_t.time() * 1000) // 900_000 * 900_000
+    iso = lambda i: _dt.fromtimestamp((q + i * 900_000) / 1000, _tz.utc).isoformat()
+    hass.states.async_set("sensor.p_batt_forecast", "-3000", {"battery_scheduled_power": [
+        {"date": iso(i), "p_batt_forecast": "-3000.0"} for i in range(-1, 4)]})
+    hass.states.async_set("sensor.p_grid_forecast", "3500", {"forecasts": [
+        {"date": iso(i), "p_grid_forecast": "3500.0"} for i in range(-1, 4)]})
+    await _tick(hass, 7)
+    assert coord.emhass["active"]
+    assert coord.outputs["plan_source"] == "emhass"
+    assert "EMHASS" in coord.outputs["reason"] and coord.outputs["power_w"] > 0
+    ent = [s for s in hass.states.async_all("sensor") if s.entity_id.endswith("active_plan_source") or s.entity_id.endswith("actieve_planbron")]
+    assert ent and ent[0].state == "emhass", [s.entity_id for s in hass.states.async_all("sensor")][:5]
+    assert any("weer actueel" in n or "current again" in n for n in notes)
+
+    hass.states.async_set("sensor.p_batt_forecast", "unavailable")
+    await _tick(hass, 9)
+    assert not coord.emhass["active"] and coord.outputs["plan_source"] == "vbc"
+    coord.async_set_setting("plan_source", "vbc")
+    await _tick(hass, 11)
+    assert not coord.emhass["active"]
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -37,10 +37,11 @@ now driving a physical battery.
 7. [How VBC controls the battery](#how-vbc-controls-the-battery)
 8. [Safety](#safety)
 9. [Phase limiter](#phase-limiter)
-10. [Dashboard](#dashboard)
-11. [Entities and settings](#entities-and-settings)
-12. [Services](#services)
-13. [Support the project](#support-the-project) · [Development](#development) · [Disclaimer](#disclaimer)
+10. [Plan source EMHASS](#plan-source-emhass-optional)
+11. [Dashboard](#dashboard)
+12. [Entities and settings](#entities-and-settings)
+13. [Services](#services)
+14. [Support the project](#support-the-project) · [Development](#development) · [Disclaimer](#disclaimer)
 
 ## What it does
 
@@ -164,6 +165,31 @@ With a per-phase current sensor, VBC keeps the current on the battery's phase be
 (default 25 A − 2 A). It throttles immediately when the limit is exceeded and releases slowly (after 30 s, in steps)
 once there is room again. If the measurement is older than 30 s, the battery power goes to 0.
 The limiter only affects the battery's own phase; it cannot relieve other phases.
+
+## Plan source EMHASS (optional)
+
+Besides its own planning, VBC can execute the plan of [EMHASS](https://github.com/davidusb-geek/emhass). Choose with
+**Plan source** (`select.<name>_plan_source`) between *VBC* and *EMHASS*; the choice survives a restart. Controlling
+the battery always stays with VBC.
+
+VBC reads `sensor.p_batt_forecast` and `sensor.p_grid_forecast` (configurable in the options) and translates the
+current quarter as follows:
+
+| EMHASS | VBC |
+|---|---|
+| battery below the *EMHASS threshold* (default 300 W) | do nothing |
+| charging with grid import | forced charging at the EMHASS power |
+| charging without grid import (solar surplus) | the battery's own control |
+| discharging with feed-in | forced discharging at the EMHASS power |
+| discharging without feed-in | the battery's own control |
+
+The plan is executed literally, without VBC's own considerations. The minimum SoC with immediate recharge, the cutoff
+SoC, the phase limiter, the EV policy, the power limit and the monitoring always stay active. The plan source applies
+to the strategies *Price optimization* and *Hybrid*; the manual strategies take precedence.
+
+If the plan is older than 30 minutes, unavailable or lacks the current quarter, VBC falls back to its own planning and
+reports this once. Once the plan is current again, VBC returns to EMHASS by itself. **Active plan source** shows which
+of the two is in control; the history records it per quarter.
 
 ## Dashboard
 

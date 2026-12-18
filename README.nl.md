@@ -37,10 +37,11 @@ nu voor een fysieke batterij.
 7. [Hoe VBC de batterij aanstuurt](#hoe-vbc-de-batterij-aanstuurt)
 8. [Veiligheid](#veiligheid)
 9. [Fasebegrenzer](#fasebegrenzer)
-10. [Dashboard](#dashboard)
-11. [Entiteiten en instellingen](#entiteiten-en-instellingen)
-12. [Acties](#acties)
-13. [Steun het project](#steun-het-project) · [Ontwikkeling](#ontwikkeling) · [Disclaimer](#disclaimer)
+10. [Planbron EMHASS](#planbron-emhass-optioneel)
+11. [Dashboard](#dashboard)
+12. [Entiteiten en instellingen](#entiteiten-en-instellingen)
+13. [Acties](#acties)
+14. [Steun het project](#steun-het-project) · [Ontwikkeling](#ontwikkeling) · [Disclaimer](#disclaimer)
 
 ## Wat het doet
 
@@ -164,6 +165,31 @@ Met een sensor voor de stroom per fase houdt VBC de stroom op de fase van de bat
 (standaard 25 A − 2 A). Bij een overschrijding schroeft hij direct terug; komt er weer ruimte, dan loopt hij langzaam op
 (na 30 s, in stappen). Is de meting ouder dan 30 s, dan gaat het batterijvermogen naar 0.
 De begrenzer werkt alleen op de fase van de batterij en kan andere fasen niet ontlasten.
+
+## Planbron EMHASS (optioneel)
+
+Naast zijn eigen planning kan VBC het plan van [EMHASS](https://github.com/davidusb-geek/emhass) uitvoeren. Kies met
+**Planbron** (`select.<naam>_plan_source`) tussen *VBC* en *EMHASS*; de keuze blijft bewaard na een herstart. De
+aansturing van de batterij blijft altijd bij VBC.
+
+VBC leest `sensor.p_batt_forecast` en `sensor.p_grid_forecast` (instelbaar in de opties) en vertaalt het lopende
+kwartier zo:
+
+| EMHASS | VBC |
+|---|---|
+| batterij onder de *EMHASS-drempel* (standaard 300 W) | niets doen |
+| laden met netafname | geforceerd laden met het EMHASS-vermogen |
+| laden zonder netafname (zon-overschot) | eigen regeling van de batterij |
+| ontladen met teruglevering | geforceerd ontladen met het EMHASS-vermogen |
+| ontladen zonder teruglevering | eigen regeling van de batterij |
+
+Het plan wordt letterlijk uitgevoerd, zonder VBC's eigen afwegingen. De ondergrens met direct bijladen, de cutoff-SoC,
+de fasebegrenzer, het EV-beleid, de vermogensgrens en de bewaking blijven altijd actief. De planbron werkt bij de
+strategieën *Prijsoptimalisatie* en *Hybride*; de handmatige strategieën gaan voor.
+
+Is het plan ouder dan 30 minuten, onbeschikbaar of zonder het huidige kwartier, dan valt VBC terug op zijn eigen
+planning en meldt dat één keer. Is het plan weer vers, dan gaat VBC vanzelf terug naar EMHASS. **Actieve planbron**
+toont welke van de twee nu stuurt; de historie legt dat per kwartier vast.
 
 ## Dashboard
 

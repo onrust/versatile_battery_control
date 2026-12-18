@@ -6,11 +6,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, EV_POLICIES, OPERATING_MODES, STRATEGIES
+from .const import DOMAIN, EV_POLICIES, OPERATING_MODES, PLAN_SOURCES, STRATEGIES
 from .coordinator import VersatileBatteryCoordinator
 from .entity import VersatileBatteryEntity
 
-OPTIONS = {"operating_mode": OPERATING_MODES, "strategy": STRATEGIES, "ev_policy": EV_POLICIES}
+OPTIONS = {"operating_mode": OPERATING_MODES, "strategy": STRATEGIES, "ev_policy": EV_POLICIES,
+           "plan_source": PLAN_SOURCES}
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:

@@ -82,6 +82,8 @@ SENSORS: tuple[VBSensorDef, ...] = (
     VBSensorDef("effective_min_soc", PERCENTAGE, None, None, "mdi:battery-lock", 0, lambda c: c._floor_pct()),
     VBSensorDef("plan", None, None, None, "mdi:chart-timeline-variant", None, lambda c: c.plan_info.get("plan"),
                 lambda c: dict(c.plan_info), True),
+    VBSensorDef("active_plan_source", None, None, None, "mdi:source-branch", None,
+                lambda c: "emhass" if c.emhass["active"] else "vbc", lambda c: c.emhass_status(), True),
 )
 
 

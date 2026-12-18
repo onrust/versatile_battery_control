@@ -95,7 +95,9 @@
           "dispatch_start_sensor": "Dispatch actief (registersensor, voor de bewaking)",
           "dispatch_active_sensor": "Dispatch actief vermogen (registersensor, voor de bewaking)",
           "dispatch_mode_sensor": "Dispatch-modus (registersensor, voor de bewaking)",
-          "dispatch_reset": "Dispatch Reset-knop (aanbevolen, voor een noodstop)"
+          "dispatch_reset": "Dispatch Reset-knop (aanbevolen, voor een noodstop)",
+          "emhass_batt_forecast": "EMHASS batterijvermogen (p_batt_forecast, voor planbron EMHASS)",
+          "emhass_grid_forecast": "EMHASS netvermogen (p_grid_forecast, voor planbron EMHASS)"
         }
       }
     }
@@ -179,6 +181,13 @@
       },
       "real_revenue_total": {
         "name": "Opbrengst echte batterij totaal"
+      },
+      "active_plan_source": {
+        "name": "Actieve planbron",
+        "state": {
+          "vbc": "VBC",
+          "emhass": "EMHASS"
+        }
       }
     },
     "number": {
@@ -223,6 +232,9 @@
       },
       "phase_margin": {
         "name": "Fase: marge"
+      },
+      "emhass_threshold": {
+        "name": "EMHASS-drempel"
       }
     },
     "select": {
@@ -251,6 +263,13 @@
           "off": "Uit",
           "advice": "Advies (alleen meekijken)",
           "control": "Sturen"
+        }
+      },
+      "plan_source": {
+        "name": "Planbron",
+        "state": {
+          "vbc": "VBC",
+          "emhass": "EMHASS"
         }
       }
     },

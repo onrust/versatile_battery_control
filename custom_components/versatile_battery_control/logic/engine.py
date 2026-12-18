@@ -73,6 +73,7 @@ class Inputs:
     ha_avgcost: float = 0.0
     blocks: list = field(default_factory=list)     # Block, alle uren/kwartieren (ook zonder prijs)
     schedule: dict = field(default_factory=dict)   # {ms: {"action","power_w"}}
+    emhass: Optional[dict] = None  # opdracht van EMHASS voor dit kwartier (planbron EMHASS), anders None
     solar_map: dict = field(default_factory=dict)  # {ms: kWh}
     solar_factor: float = 0.0
     rte: float = RTE               # round-trip-rendement (0..1)
@@ -452,6 +453,39 @@ def engine_tick(inp: Inputs, st: State) -> dict:
                 reden = msg(lang, "idle_ev_no_supply", ev=ev_txt)
             else:
                 reden = msg(lang, "idle_balanced")
+    elif strategie in ("price_optimization", "hybrid") and inp.emhass is not None:
+        # Planbron EMHASS: het plan wordt letterlijk uitgevoerd, zonder VBC's eigen afwegingen. Ondergrens, cutoff,
+        # fasebegrenzing, de auto en de bewaking blijven actief (in de engine en in de coördinator).
+        em = inp.emhass
+        kind, em_w = em.get("kind"), max(0.0, num(em.get("w"), 0))
+        ev_laadt = wallconnector > 1
+        afname_dekken = max(0, p1_afname - wallconnector) if (ev_laadt and not ev_toegestaan) else p1_afname
+        headroom = CAP - soc
+        if kind == "charge":
+            kw = min(em_w / 1000, MAXP / 1000, headroom / (ONEWAY * DT_H) if headroom > 0 else 0)
+            power_w = max(0, kw) * 1000
+            zon_deel = min(1, max(0, p1_productie) / power_w) if power_w > 1 else 0
+            charge_cost_price = zon_deel * export_price + (1 - zon_deel) * import_price
+            reden = msg(lang, "emhass_charge", w=jsround(power_w)) if power_w > 1 else msg(lang, "idle_full")
+        elif kind == "discharge":
+            if ev_laadt and not ev_toegestaan:
+                reden = msg(lang, "emhass_ev", ev=ev_txt)
+            else:
+                kw = min(em_w / 1000, MAXP / 1000, (usable * ONEWAY) / DT_H if usable > 0 else 0)
+                power_w = -max(0, kw) * 1000
+                reden = msg(lang, "emhass_discharge", w=jsround(-power_w)) if power_w < -1 else msg(lang, "idle_empty")
+        elif kind == "self":
+            # de batterij volgt zelf het huis en het overschot; hier alleen de verwachte uitwerking
+            if p1_productie > 1:
+                kw = min(MAXP / 1000, p1_productie / 1000, headroom / (ONEWAY * DT_H) if headroom > 0 else 0)
+                power_w = max(0, kw) * 1000
+                charge_cost_price = export_price
+            elif afname_dekken > 1:
+                kw = min(MAXP / 1000, afname_dekken / 1000, (usable * ONEWAY) / DT_H if usable > 0 else 0)
+                power_w = -max(0, kw) * 1000
+            reden = msg(lang, "emhass_self", w=jsround(em_w))
+        else:
+            reden = msg(lang, "emhass_idle")
     elif strategie in ("price_optimization", "hybrid"):
         schedule = inp.schedule or {}
         hour_key = (now // BLOCK_MS) * BLOCK_MS

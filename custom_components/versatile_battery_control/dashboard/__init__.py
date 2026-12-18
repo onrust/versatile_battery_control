@@ -42,7 +42,8 @@ _TIP = ("EVAL:function(o){var h=document.querySelector('home-assistant').hass;va
         "return '<div style=\"padding:8px 10px;line-height:1.5\"><b>'+p(d.getHours())+':'+p(d.getMinutes())+'</b> - '+f(r[1],3)+' euro/kWh"
         "<br>Plan: '+pl+' - werkelijk: '+so+'<br>Geladen '+f(r[2],3)+' - ontladen '+f(r[3],3)+' kWh"
         "<br>Huis excl. auto '+f(r[13]==null?r[4]:r[4]-r[13],3)+' - auto '+f(r[13],3)+' - zon '+f(r[5],3)+' kWh"
-        "<br>Afname '+f(r[6],3)+' - terug '+f(r[7],3)+' kWh<br>SoC '+f(r[9],2)+' kWh (plan '+f(r[12],2)+')</div>';}")
+        "<br>Afname '+f(r[6],3)+' - terug '+f(r[7],3)+' kWh<br>SoC '+f(r[9],2)+' kWh (plan '+f(r[12],2)+')"
+        "'+(r[14]?'<br>Planbron: '+({vbc:'VBC',emhass:'EMHASS'}[r[14]]||r[14]):'')+'</div>';}")
 
 _TOTALS = ("{% set t = state_attr('@DAY@','totalen') %}{% if t %}**{{ state_attr('@DAY@','datum') }}** · {{ t.kwartieren }} "
            "kwartieren vastgelegd\n\n| | |\n|---|---|\n| Opbrengst | € {{ '%.2f'|format(t.opbrengst) }} |\n"

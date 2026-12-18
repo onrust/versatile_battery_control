@@ -1,7 +1,7 @@
 """Constants for Versatile Battery Control."""
 from __future__ import annotations
 
-VERSION = "0.3.5"
+VERSION = "0.4.0"
 
 DOMAIN = "versatile_battery_control"
 PLATFORMS = ["sensor", "number", "select", "date", "time"]
@@ -17,6 +17,12 @@ CONF_SOLAR_ENERGY = "solar_energy"             # kWh teller (statistiek)
 CONF_IMPORT_ENERGY = "grid_import_energy"      # kWh teller
 CONF_EXPORT_ENERGY = "grid_export_energy"      # kWh teller
 CONF_EV_POWER = "ev_power"                     # optioneel
+CONF_EMHASS_BATT = "emhass_batt_forecast"      # optioneel: EMHASS p_batt_forecast (planbron EMHASS)
+CONF_EMHASS_GRID = "emhass_grid_forecast"      # optioneel: EMHASS p_grid_forecast
+DEFAULT_EMHASS_BATT = "sensor.p_batt_forecast"
+DEFAULT_EMHASS_GRID = "sensor.p_grid_forecast"
+EMHASS_BATT_ATTR = ("battery_scheduled_power", "p_batt_forecast")   # (lijst-attribuut, sleutel per kwartier)
+EMHASS_GRID_ATTR = ("forecasts", "p_grid_forecast")
 CONF_EV_ENERGY = "ev_energy"                   # optioneel
 CONF_FORECAST_TODAY = "forecast_today"
 CONF_FORECAST_TOMORROW = "forecast_tomorrow"
@@ -84,6 +90,8 @@ DEFAULT_NAME = "VBC"
 # --- instellingen die als entiteiten beschikbaar zijn ---
 STRATEGIES = ["price_optimization", "zero_meter", "hybrid", "charge_now", "discharge_now", "off"]
 EV_POLICIES = ["never", "night_only", "always"]
+PLAN_SOURCES = ["vbc", "emhass"]
+DEFAULT_PLAN_SOURCE = "vbc"
 DEFAULT_STRATEGY = "hybrid"
 DEFAULT_EV_POLICY = "never"
 
@@ -116,9 +124,11 @@ NUMBER_SETTINGS = {
     "profile_weeks": (2.0, 6.0, 1.0, None, 4.0, "slider"),
     "profile_weight_last": (0.0, 100.0, 1.0, "%", 20.0, "slider"),
     "profile_mix": (0.0, 100.0, 5.0, "%", 10.0, "slider"),
+    "emhass_threshold": (0.0, 3000.0, 50.0, "W", 300.0, "box"),
 }
 # instellingen die de planning direct beïnvloeden -> herberekenen (3 s vertraging)
-REPLAN_KEYS = {"rte", "capacity", "min_soc", "max_power", "depreciation", "strategy", "solar_certainty", "feed_in_discount", "max_margin", "min_margin", "ev_policy"}
+REPLAN_KEYS = {"rte", "capacity", "min_soc", "max_power", "depreciation", "strategy", "solar_certainty", "feed_in_discount", "max_margin", "min_margin", "ev_policy",
+               "plan_source", "emhass_threshold"}
 PROFILE_KEYS = {"profile_weeks", "profile_weight_last", "profile_mix"}
 
 TICK_SECONDS = 2

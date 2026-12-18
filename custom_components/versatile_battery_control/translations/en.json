@@ -95,7 +95,9 @@
           "dispatch_start_sensor": "Dispatch active (register sensor, for monitoring)",
           "dispatch_active_sensor": "Dispatch active power (register sensor, for monitoring)",
           "dispatch_mode_sensor": "Dispatch mode (register sensor, for monitoring)",
-          "dispatch_reset": "Dispatch Reset button (recommended, for an emergency stop)"
+          "dispatch_reset": "Dispatch Reset button (recommended, for an emergency stop)",
+          "emhass_batt_forecast": "EMHASS battery power (p_batt_forecast, for plan source EMHASS)",
+          "emhass_grid_forecast": "EMHASS grid power (p_grid_forecast, for plan source EMHASS)"
         }
       }
     }
@@ -179,6 +181,13 @@
       },
       "real_revenue_total": {
         "name": "Real battery revenue total"
+      },
+      "active_plan_source": {
+        "name": "Active plan source",
+        "state": {
+          "vbc": "VBC",
+          "emhass": "EMHASS"
+        }
       }
     },
     "number": {
@@ -223,6 +232,9 @@
       },
       "phase_margin": {
         "name": "Phase: margin"
+      },
+      "emhass_threshold": {
+        "name": "EMHASS threshold"
       }
     },
     "select": {
@@ -251,6 +263,13 @@
           "off": "Off",
           "advice": "Advice (watch only)",
           "control": "Control"
+        }
+      },
+      "plan_source": {
+        "name": "Plan source",
+        "state": {
+          "vbc": "VBC",
+          "emhass": "EMHASS"
         }
       }
     },

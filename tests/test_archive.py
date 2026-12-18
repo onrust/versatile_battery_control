@@ -181,11 +181,11 @@ def test_ev_column_in_rows_and_views():
         a.add(2.0 if i else 0.0, {"house_w": 10700.0, "charge_w": 0.0}, 0.0, 10300.0)
     row = a.to_row()
     assert abs(arch.val(row, "ev") - 2.575) < 0.02
-    old = row[:-1]                                         # oude rij zonder autokolom
+    old = row[:arch.IDX["ev"]]                             # oude rij zonder autokolom (en planbron)
     assert arch.val(old, "ev") is None and arch.needs_repair(old) and not arch.needs_repair(row)
     v = arch.day_view([row, old], "2026-10-27")
     assert v["totalen"]["auto_kwh"] > 2.5 and v["totalen"]["huis_excl_auto_kwh"] is None
-    assert v["reeks"][0][-1] == row[arch.IDX["ev"]] and v["reeks"][1][-1] is None
+    assert v["reeks"][0][13] == row[arch.IDX["ev"]] and v["reeks"][1][13] is None
     num = {"charge_w": [(0, 0.0)], "soc": [(0, 1.0)], "ev_w": [(0, 4000.0)], "house_w": [(0, 4400.0)]}
     r = arch.rows_from_history(num, {}, 0, arch.QUARTER_MS)[0]
     assert abs(arch.val(r, "ev") - 1.0) < 1e-6

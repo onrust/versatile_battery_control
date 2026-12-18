@@ -28,6 +28,27 @@
           },
           {
             "type": "tile",
+            "entity": "select.versatile_battery_control_plan_source",
+            "name": "Planbron",
+            "features": [
+              {
+                "type": "select-options"
+              }
+            ],
+            "grid_options": {
+              "columns": 6
+            }
+          },
+          {
+            "type": "tile",
+            "entity": "sensor.versatile_battery_control_active_plan_source",
+            "name": "Actieve planbron",
+            "grid_options": {
+              "columns": 6
+            }
+          },
+          {
+            "type": "tile",
             "entity": "sensor.versatile_battery_control_advice",
             "name": "Opdracht VBC",
             "grid_options": {
