@@ -375,7 +375,7 @@
             "header": {
               "colorize_states": true,
               "show": true,
-              "show_states": false,
+              "show_states": true,
               "title": "Verwachte zonne-opbrengst per uur"
             },
             "now": {
@@ -390,7 +390,7 @@
                 "float_precision": 1,
                 "name": "Vandaag",
                 "show": {
-                  "in_header": false,
+                  "in_header": "raw",
                   "legend_value": false
                 },
                 "type": "column",
@@ -403,7 +403,7 @@
                 "float_precision": 1,
                 "name": "Morgen",
                 "show": {
-                  "in_header": false,
+                  "in_header": "raw",
                   "legend_value": false
                 },
                 "type": "column",
