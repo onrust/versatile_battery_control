@@ -6,6 +6,9 @@
     "persistent_notification",
     "websocket_api"
   ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@onrust"
   ],
