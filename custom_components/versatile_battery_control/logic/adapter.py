@@ -98,6 +98,11 @@ def decide(category: str, power_w: float, limited: bool, operating_mode: str, so
 
     dispatch_kw = None
     stop_soc = None
+    if mode == SOC_CONTROL and wanted == NATIVE:
+        # wachten op de overgang naar de eigen regeling: 0 W vasthouden, niet het berekende vermogen. Dat is in dit
+        # geval een schatting op metingen waarin de vorige vaste opdracht nog zit (bijv. de eigen teruglevering van
+        # de batterij die voor zonneoverschot wordt aangezien) en kan de batterij kort uit het net laten laden.
+        power_w = 0.0
     if mode == SOC_CONTROL:
         dispatch_kw = round(-power_w / 1000, 1)          # AlphaESS: negatief = laden
         if dispatch_kw == 0:
